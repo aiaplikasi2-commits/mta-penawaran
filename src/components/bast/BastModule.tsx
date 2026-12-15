@@ -12,6 +12,11 @@ import { DaftarBast } from './DaftarBast.tsx';
 import { FormBast } from './FormBast.tsx';
 import { BastPreviewModal } from './BastPreviewModal.tsx';
 import { downloadBastPDF, formatBastDate } from '../../services/bastPdfGenerator.ts';
+import { mergeSnapshotWithPending, clearSessionKey } from '../../utils/pendingSync.ts';
+
+const BAST_VIEW_KEY = 'MTA_BAST_VIEW';
+const BAST_EDIT_ID_KEY = 'MTA_BAST_EDIT_ID';
+const BAST_SESSION_KEY = 'MTA_BAST_ACTIVE_SESSION';
 
 interface BastModuleProps {
   settings: CompanySettings;
@@ -31,7 +36,13 @@ export const BastModule: React.FC<BastModuleProps> = ({
   onToast,
 }) => {
   const [basts, setBasts] = useState<BastData[]>([]);
-  const [activeView, setActiveView] = useState<'daftar' | 'form'>('daftar');
+  const [activeView, setActiveViewState] = useState<'daftar' | 'form'>(() => {
+    return (localStorage.getItem(BAST_VIEW_KEY) as 'daftar' | 'form') || 'daftar';
+  });
+  const setActiveView = (view: 'daftar' | 'form') => {
+    setActiveViewState(view);
+    localStorage.setItem(BAST_VIEW_KEY, view);
+  };
   const [editingBast, setEditingBast] = useState<BastData | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [previewBast, setPreviewBast] = useState<BastData | null>(null);
@@ -40,6 +51,8 @@ export const BastModule: React.FC<BastModuleProps> = ({
   useEffect(() => {
     if (initialEditingBast) {
       localStorage.removeItem('MTA_BAST_DRAFT');
+      clearSessionKey(BAST_SESSION_KEY);
+      localStorage.setItem(BAST_EDIT_ID_KEY, initialEditingBast.id);
       setEditingBast(initialEditingBast);
       setFormKey((k) => k + 1);
       setActiveView('form');
@@ -51,6 +64,11 @@ export const BastModule: React.FC<BastModuleProps> = ({
     try {
       const list = await getAllBasts();
       setBasts(list);
+      const savedEditId = localStorage.getItem(BAST_EDIT_ID_KEY);
+      if (savedEditId) {
+        const found = list.find((b) => b.id === savedEditId);
+        if (found) setEditingBast(found);
+      }
     } catch (e) {
       console.error('Error loading BAST data:', e);
     } finally {
@@ -65,7 +83,7 @@ export const BastModule: React.FC<BastModuleProps> = ({
     let isMounted = true;
     const unsub = subscribeBasts((newList) => {
       if (isMounted) {
-        setBasts(newList);
+        setBasts((prev) => mergeSnapshotWithPending(newList, prev, 'MTA_PENDING_BASTS'));
         setIsLoading(false);
       }
     });
@@ -78,6 +96,8 @@ export const BastModule: React.FC<BastModuleProps> = ({
 
   const handleCreateNew = () => {
     localStorage.removeItem('MTA_BAST_DRAFT');
+    clearSessionKey(BAST_SESSION_KEY);
+    clearSessionKey(BAST_EDIT_ID_KEY);
     setEditingBast(null);
     setFormKey((k) => k + 1);
     setActiveView('form');
@@ -85,6 +105,8 @@ export const BastModule: React.FC<BastModuleProps> = ({
 
   const handleEdit = (bast: BastData) => {
     localStorage.removeItem('MTA_BAST_DRAFT');
+    clearSessionKey(BAST_SESSION_KEY);
+    localStorage.setItem(BAST_EDIT_ID_KEY, bast.id);
     setEditingBast(bast);
     setFormKey((k) => k + 1);
     setActiveView('form');
@@ -108,6 +130,8 @@ export const BastModule: React.FC<BastModuleProps> = ({
   const handleSaveBast = async (bast: BastData) => {
     await saveBast(bast);
     localStorage.removeItem('MTA_BAST_DRAFT');
+    clearSessionKey(BAST_SESSION_KEY);
+    clearSessionKey(BAST_EDIT_ID_KEY);
     setBasts((prev) => [bast, ...prev.filter((b) => b.id !== bast.id)]);
     setActiveView('daftar');
     setEditingBast(null);
@@ -209,6 +233,8 @@ _Dokumen resmi CV. Mulia Tekhnik Abadi._`;
           onSave={handleSaveBast}
           onPreview={(b) => setPreviewBast(b)}
           onBack={() => {
+            clearSessionKey(BAST_SESSION_KEY);
+            clearSessionKey(BAST_EDIT_ID_KEY);
             setEditingBast(null);
             setActiveView('daftar');
           }}

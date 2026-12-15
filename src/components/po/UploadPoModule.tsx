@@ -23,8 +23,35 @@ import {
   getAllPurchaseOrders,
   savePurchaseOrder,
   deletePurchaseOrder,
+  PENDING_POS_KEY,
 } from '../../services/poDb.ts';
 import { subscribePurchaseOrders } from '../../services/cloudSync.ts';
+import {
+  mergeSnapshotWithPending,
+  saveSessionJson,
+  loadSessionJson,
+  clearSessionKey,
+} from '../../utils/pendingSync.ts';
+
+const PO_TAB_KEY = 'MTA_PO_TAB';
+const PO_SESSION_KEY = 'MTA_PO_ACTIVE_SESSION';
+
+function persistPoSession(po: PurchaseOrderData | null): void {
+  if (!po) {
+    clearSessionKey(PO_SESSION_KEY);
+    return;
+  }
+  try {
+    const serialized = JSON.stringify(po);
+    if (serialized.length > 350000 && po.fileDataUrl) {
+      saveSessionJson(PO_SESSION_KEY, { ...po, fileDataUrl: undefined });
+    } else {
+      saveSessionJson(PO_SESSION_KEY, po);
+    }
+  } catch {
+    saveSessionJson(PO_SESSION_KEY, { ...po, fileDataUrl: undefined });
+  }
+}
 
 interface UploadPoModuleProps {
   onNavigateToInvoice?: (po: PurchaseOrderData) => void;
@@ -44,17 +71,54 @@ export const UploadPoModule: React.FC<UploadPoModuleProps> = ({
   onNavigateToInvoice,
   onNavigateToBast,
 }) => {
-  const [activeTab, setActiveTab] = useState<'upload' | 'history'>('upload');
+  const [activeTab, setActiveTabState] = useState<'upload' | 'history'>(() => {
+    return (localStorage.getItem(PO_TAB_KEY) as 'upload' | 'history') || 'upload';
+  });
+  const setActiveTab = (tab: 'upload' | 'history') => {
+    setActiveTabState(tab);
+    localStorage.setItem(PO_TAB_KEY, tab);
+  };
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
-  const [extractedData, setExtractedData] = useState<PurchaseOrderData | null>(null);
+  const [extractedData, setExtractedData] = useState<PurchaseOrderData | null>(() => {
+    return loadSessionJson<PurchaseOrderData>(PO_SESSION_KEY);
+  });
   const [savedPos, setSavedPos] = useState<PurchaseOrderData[]>([]);
   const [showAiChat, setShowAiChat] = useState(true);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const extractedDataRef = useRef<PurchaseOrderData | null>(extractedData);
+  extractedDataRef.current = extractedData;
+
+  useEffect(() => {
+    if (extractedData) {
+      persistPoSession(extractedData);
+    }
+  }, [extractedData]);
+
+  useEffect(() => {
+    const flushSession = () => {
+      if (extractedDataRef.current) {
+        persistPoSession(extractedDataRef.current);
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushSession();
+    };
+    window.addEventListener('beforeunload', flushSession);
+    window.addEventListener('pagehide', flushSession);
+    window.addEventListener('blur', flushSession);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('beforeunload', flushSession);
+      window.removeEventListener('pagehide', flushSession);
+      window.removeEventListener('blur', flushSession);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   // Subscribe to real-time Firestore POs
   useEffect(() => {
@@ -67,7 +131,7 @@ export const UploadPoModule: React.FC<UploadPoModuleProps> = ({
 
     // Subscribe to Firestore updates
     const unsubscribe = subscribePurchaseOrders((list) => {
-      setSavedPos(list);
+      setSavedPos((prev) => mergeSnapshotWithPending(list, prev, PENDING_POS_KEY));
     });
 
     return () => {
@@ -358,6 +422,7 @@ export const UploadPoModule: React.FC<UploadPoModuleProps> = ({
 
   const handleSavePo = async (dataToSave: PurchaseOrderData) => {
     await savePurchaseOrder(dataToSave);
+    clearSessionKey(PO_SESSION_KEY);
     setSavedPos((prev) => [dataToSave, ...prev.filter((p) => p.id !== dataToSave.id)]);
     setSaveSuccessMsg(`Purchase Order "${dataToSave.nomorPo}" berhasil disimpan ke Cloud Database!`);
     setExtractedData(null);
@@ -418,6 +483,7 @@ export const UploadPoModule: React.FC<UploadPoModuleProps> = ({
         <button
           type="button"
           onClick={() => {
+            clearSessionKey(PO_SESSION_KEY);
             setActiveTab('upload');
             setExtractedData(null);
             setExtractError(null);
@@ -662,9 +728,11 @@ export const UploadPoModule: React.FC<UploadPoModuleProps> = ({
                     initialData={extractedData}
                     onSave={handleSavePo}
                     onCreateInvoice={onNavigateToInvoice}
+                    onDraftChange={setExtractedData}
                     onReExtract={handleStartExtraction}
                     onCancel={() => {
                       if (confirm('Batalkan hasil ekstraksi ini dan kembali ke pemilihan berkas?')) {
+                        clearSessionKey(PO_SESSION_KEY);
                         setExtractedData(null);
                       }
                     }}

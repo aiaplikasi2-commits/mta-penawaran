@@ -28,8 +28,17 @@ import {
 import type { CompanySettings, Customer, LetterData, OfferItem } from '../types/index.ts';
 import { formatNumberIndo } from '../services/pdfGenerator.ts';
 import { LetterPreview } from './LetterPreview.tsx';
-import { saveDraftLetter, saveLetter } from '../services/db.ts';
+import { saveDraftLetter } from '../services/db.ts';
 import { formatLetterNumber, extractSequenceNumber } from '../utils/letterNumber.ts';
+import { saveSessionJson, loadSessionJson, clearSessionKey } from '../utils/pendingSync.ts';
+
+const LETTER_SESSION_KEY = 'MTA_ACTIVE_LETTER_SESSION';
+
+interface LetterSessionSnapshot {
+  editingId: string | null;
+  activeSubTab: 'form' | 'preview';
+  formData: LetterData;
+}
 
 interface FormTambahSuratProps {
   initialLetter?: LetterData | null;
@@ -54,8 +63,24 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
   onToast,
   onResetToNew,
 }) => {
+  // Restore interrupted active session (e.g., returned from WhatsApp after Android tab reload)
+  const initialSessionSnapshotRef = useRef<LetterSessionSnapshot | null | undefined>(undefined);
+  if (initialSessionSnapshotRef.current === undefined) {
+    const savedSession = loadSessionJson<LetterSessionSnapshot>(LETTER_SESSION_KEY);
+    const matchesTarget =
+      savedSession &&
+      savedSession.formData &&
+      ((!initialLetter && !savedSession.editingId) ||
+        (initialLetter && savedSession.editingId === initialLetter.id));
+    initialSessionSnapshotRef.current = matchesTarget ? savedSession : null;
+  }
+
   // Current active view tab: 'form' or 'preview'
-  const [activeSubTab, setActiveSubTab] = useState<'form' | 'preview'>('form');
+  const [activeSubTab, setActiveSubTab] = useState<'form' | 'preview'>(
+    () => initialSessionSnapshotRef.current?.activeSubTab || 'form'
+  );
+  const activeSubTabRef = useRef<'form' | 'preview'>(activeSubTab);
+  activeSubTabRef.current = activeSubTab;
 
   // Customer picker modal
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
@@ -79,7 +104,9 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
   const recognitionRef = useRef<any>(null);
 
   // Auto-saved draft indicator
-  const [lastAutoSavedTime, setLastAutoSavedTime] = useState<string>('');
+  const [lastAutoSavedTime, setLastAutoSavedTime] = useState<string>(
+    () => (initialSessionSnapshotRef.current ? 'Dipulihkan' : '')
+  );
 
   // Helper to generate default date & letter number
   const todayStr = new Date().toISOString().split('T')[0];
@@ -132,12 +159,21 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
     };
   };
 
-  const [formData, setFormData] = useState<LetterData>(createInitialState);
+  const [formData, setFormData] = useState<LetterData>(() => {
+    if (initialSessionSnapshotRef.current?.formData) {
+      return initialSessionSnapshotRef.current.formData;
+    }
+    return createInitialState();
+  });
   const formDataRef = useRef<LetterData>(formData);
   formDataRef.current = formData;
   const initialSnapshotRef = useRef<string>(JSON.stringify(formData));
   const isSavedOrClearedRef = useRef<boolean>(false);
   const isEditingExistingRef = useRef<boolean>(Boolean(initialLetter));
+  const editingIdRef = useRef<string | null>(initialLetter?.id || null);
+  editingIdRef.current = initialLetter?.id || null;
+  const restoredFromSessionRef = useRef<boolean>(Boolean(initialSessionSnapshotRef.current));
+  const prevInitialIdRef = useRef<string | null>(initialLetter?.id || null);
 
   // Check Web Speech API availability on mount
   useEffect(() => {
@@ -147,8 +183,14 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
     }
   }, []);
 
-  // Sync if initialLetter prop updates (including reset to null)
+  // Sync only when initialLetter identity actually changes after mount
   useEffect(() => {
+    const currentId = initialLetter?.id || null;
+    if (prevInitialIdRef.current === currentId) {
+      return;
+    }
+    prevInitialIdRef.current = currentId;
+    restoredFromSessionRef.current = false;
     isEditingExistingRef.current = Boolean(initialLetter);
     isSavedOrClearedRef.current = false;
     if (initialLetter) {
@@ -162,16 +204,19 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
     }
   }, [initialLetter]);
 
-  // Synchronize letterNumber automatically with settings sequence if creating a new unsaved letter
+  // Synchronize letterNumber automatically with settings sequence ONLY if untouched new letter
   useEffect(() => {
+    const cur = formDataRef.current;
     if (
       !initialLetter &&
-      !formData.subject.trim() &&
-      !formData.companyName.trim() &&
-      !formData.recipientName.trim()
+      !restoredFromSessionRef.current &&
+      !cur.subject.trim() &&
+      !cur.companyName.trim() &&
+      !cur.recipientName.trim() &&
+      cur.items.every((it) => !it.description.trim() && !it.price)
     ) {
       const seq = settings.nextSequenceNumber ?? 16;
-      const syncedNumber = formatLetterNumber(seq, formData.letterDate, settings.numberFormat);
+      const syncedNumber = formatLetterNumber(seq, cur.letterDate, settings.numberFormat);
       setFormData((prev) => {
         if (prev.letterNumber === syncedNumber) return prev;
         const next = { ...prev, letterNumber: syncedNumber };
@@ -181,18 +226,26 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
     }
   }, [settings.nextSequenceNumber, settings.numberFormat, initialLetter]);
 
-  // Debounced local draft backup ONLY while actively composing a new unsaved letter
+  // Synchronously persist active session on every change so switching to WA/other apps never loses typed data
   useEffect(() => {
-    if (isSavedOrClearedRef.current || isEditingExistingRef.current) return;
-    if (JSON.stringify(formData) === initialSnapshotRef.current) return;
+    if (isSavedOrClearedRef.current) return;
+    if (JSON.stringify(formData) === initialSnapshotRef.current && !restoredFromSessionRef.current) {
+      return;
+    }
+
+    saveSessionJson(LETTER_SESSION_KEY, {
+      editingId: editingIdRef.current,
+      activeSubTab,
+      formData,
+    });
 
     const hasContent =
       formData.subject.trim() ||
       formData.companyName.trim() ||
       formData.recipientName.trim() ||
-      formData.items.some((it) => it.description.trim());
+      formData.items.some((it) => it.description.trim() || Number(it.price) > 0);
 
-    if (hasContent) {
+    if (hasContent && !isEditingExistingRef.current) {
       const timer = setTimeout(async () => {
         if (isSavedOrClearedRef.current || isEditingExistingRef.current) return;
         try {
@@ -211,59 +264,68 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
         } catch (e) {
           console.warn('Auto save error', e);
         }
-      }, 1000);
+      }, 600);
       return () => clearTimeout(timer);
     }
-  }, [formData]);
+  }, [formData, activeSubTab]);
 
-  // Intercept accidental Android BACK / unload without overwriting saved documents
+  // Intercept switching to WA / background / unload / Android back button with synchronous session save
   useEffect(() => {
-    const saveCurrentAsDraft = async () => {
-      if (isSavedOrClearedRef.current || isEditingExistingRef.current) return;
+    const saveSessionSync = () => {
+      if (isSavedOrClearedRef.current) return;
       const cur = formDataRef.current;
-      if (JSON.stringify(cur) === initialSnapshotRef.current) return;
-      const hasContent =
-        cur.subject.trim() ||
-        cur.companyName.trim() ||
-        cur.recipientName.trim() ||
-        cur.items.some((it) => it.description.trim());
-
-      if (hasContent) {
-        const draftLetter = {
-          ...cur,
-          status: 'Draft' as const,
-          updatedAt: new Date().toISOString(),
-        };
-        await saveDraftLetter(draftLetter);
-        await saveLetter(draftLetter);
+      saveSessionJson(LETTER_SESSION_KEY, {
+        editingId: editingIdRef.current,
+        activeSubTab: activeSubTabRef.current,
+        formData: cur,
+      });
+      if (!isEditingExistingRef.current) {
+        const hasContent =
+          cur.subject.trim() ||
+          cur.companyName.trim() ||
+          cur.recipientName.trim() ||
+          cur.items.some((it) => it.description.trim() || Number(it.price) > 0);
+        if (hasContent) {
+          saveDraftLetter({
+            ...cur,
+            status: 'Draft' as const,
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
       }
-    };
-
-    const handleBeforeUnload = () => {
-      saveCurrentAsDraft();
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        saveCurrentAsDraft();
+        saveSessionSync();
       }
     };
 
-    // Push state to intercept Android hardware back button
-    window.history.pushState({ formDrafting: true }, '');
+    // Push state with full mode/tab metadata so App.tsx never kicks user to dashboard
+    window.history.pushState(
+      { mode: 'penawaran', tab: 'tambah', formDrafting: true },
+      ''
+    );
 
-    const handlePopState = async () => {
-      await saveCurrentAsDraft();
-      onToast('Draft surat diamankan otomatis');
-      window.history.pushState({ formDrafting: true }, '');
+    const handlePopState = () => {
+      saveSessionSync();
+      onToast('Data surat diamankan otomatis');
+      window.history.pushState(
+        { mode: 'penawaran', tab: 'tambah', formDrafting: true },
+        ''
+      );
     };
 
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('beforeunload', saveSessionSync);
+    window.addEventListener('pagehide', saveSessionSync);
+    window.addEventListener('blur', saveSessionSync);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('popstate', handlePopState);
 
     return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('beforeunload', saveSessionSync);
+      window.removeEventListener('pagehide', saveSessionSync);
+      window.removeEventListener('blur', saveSessionSync);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('popstate', handlePopState);
     };
@@ -583,6 +645,7 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
       return;
     }
     isSavedOrClearedRef.current = true;
+    clearSessionKey(LETTER_SESSION_KEY);
     await onSave(formData);
     initialSnapshotRef.current = JSON.stringify(formData);
   };
@@ -631,6 +694,7 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
               type="button"
               onClick={() => {
                 isSavedOrClearedRef.current = true;
+                clearSessionKey(LETTER_SESSION_KEY);
                 setLastAutoSavedTime('');
                 onResetToNew();
               }}

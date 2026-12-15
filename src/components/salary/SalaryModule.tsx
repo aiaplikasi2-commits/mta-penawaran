@@ -30,6 +30,10 @@ import { RekapGaji } from './RekapGaji.tsx';
 import { DataKaryawan } from './DataKaryawan.tsx';
 import { SlipGajiModal } from './SlipGajiModal.tsx';
 import { Pengaturan } from '../Pengaturan.tsx';
+import { mergeSnapshotWithPending, clearSessionKey } from '../../utils/pendingSync.ts';
+
+const SALARY_TAB_KEY = 'MTA_SALARY_TAB';
+const SLIP_SESSION_KEY = 'MTA_SLIP_ACTIVE_SESSION';
 
 export type SalaryTab = 'buat-slip' | 'rekap-gaji' | 'karyawan' | 'pengaturan';
 
@@ -44,7 +48,17 @@ export const SalaryModule: React.FC<SalaryModuleProps> = ({
   onSaveSettings: propOnSaveSettings,
   onToast,
 }) => {
-  const [activeSalaryTab, setActiveSalaryTab] = useState<SalaryTab>('buat-slip');
+  const [activeSalaryTab, setActiveSalaryTabState] = useState<SalaryTab>(() => {
+    const saved = localStorage.getItem(SALARY_TAB_KEY) as SalaryTab | null;
+    if (saved === 'buat-slip' || saved === 'rekap-gaji' || saved === 'karyawan' || saved === 'pengaturan') {
+      return saved;
+    }
+    return 'buat-slip';
+  });
+  const setActiveSalaryTab = (tab: SalaryTab) => {
+    setActiveSalaryTabState(tab);
+    localStorage.setItem(SALARY_TAB_KEY, tab);
+  };
   const [karyawanList, setKaryawanList] = useState<Karyawan[]>([]);
   const [slips, setSlips] = useState<SlipGaji[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings>(
@@ -78,10 +92,14 @@ export const SalaryModule: React.FC<SalaryModuleProps> = ({
     // Real-time live listeners across all devices
     let isMounted = true;
     const unsubKaryawan = subscribeKaryawan((list) => {
-      if (isMounted) setKaryawanList(list);
+      if (isMounted) {
+        setKaryawanList((prev) => mergeSnapshotWithPending(list, prev, 'MTA_PENDING_KARYAWAN'));
+      }
     });
     const unsubSlips = subscribeSlips((list) => {
-      if (isMounted) setSlips(list);
+      if (isMounted) {
+        setSlips((prev) => mergeSnapshotWithPending(list, prev, 'MTA_PENDING_SLIPS'));
+      }
     });
 
     return () => {
@@ -128,6 +146,7 @@ export const SalaryModule: React.FC<SalaryModuleProps> = ({
   };
 
   const handleCreateSlipForKaryawan = (emp: Karyawan) => {
+    clearSessionKey(SLIP_SESSION_KEY);
     setSelectedKaryawanForSlip(emp);
     setFormKey((k) => k + 1);
     setActiveSalaryTab('buat-slip');
@@ -137,6 +156,7 @@ export const SalaryModule: React.FC<SalaryModuleProps> = ({
   // Handlers for Slips
   const handleSaveSlip = async (slip: SlipGaji) => {
     await saveSlip(slip);
+    clearSessionKey(SLIP_SESSION_KEY);
     setSlips((prev) => [slip, ...prev.filter((s) => s.id !== slip.id)]);
     setSelectedKaryawanForSlip(null);
     setFormKey((k) => k + 1);
@@ -188,6 +208,7 @@ export const SalaryModule: React.FC<SalaryModuleProps> = ({
             <button
               type="button"
               onClick={() => {
+                clearSessionKey(SLIP_SESSION_KEY);
                 setSelectedKaryawanForSlip(null);
                 setFormKey((k) => k + 1);
                 setActiveSalaryTab('buat-slip');
@@ -309,6 +330,7 @@ export const SalaryModule: React.FC<SalaryModuleProps> = ({
         <button
           type="button"
           onClick={() => {
+            clearSessionKey(SLIP_SESSION_KEY);
             setSelectedKaryawanForSlip(null);
             setFormKey((k) => k + 1);
             setActiveSalaryTab('buat-slip');

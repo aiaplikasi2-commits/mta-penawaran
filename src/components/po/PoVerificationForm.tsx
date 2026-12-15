@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Save,
   RotateCcw,
@@ -22,6 +22,7 @@ interface PoVerificationFormProps {
   initialData: PurchaseOrderData;
   onSave: (data: PurchaseOrderData) => Promise<void>;
   onCreateInvoice?: (data: PurchaseOrderData) => Promise<void> | void;
+  onDraftChange?: (data: PurchaseOrderData) => void;
   onReExtract: () => void;
   onCancel: () => void;
 }
@@ -30,6 +31,7 @@ export const PoVerificationForm: React.FC<PoVerificationFormProps> = ({
   initialData,
   onSave,
   onCreateInvoice,
+  onDraftChange,
   onReExtract,
   onCancel,
 }) => {
@@ -39,20 +41,28 @@ export const PoVerificationForm: React.FC<PoVerificationFormProps> = ({
   const [ppnPreset, setPpnPreset] = useState<string>(
     initialData.ppnPercent === 11 ? '11' : initialData.ppnPercent === 12 ? '12' : initialData.ppnPercent === 0 ? '0' : 'custom'
   );
+  const prevInitialIdRef = useRef<string>(initialData.id);
 
-  // Sync when initialData changes
+  // Sync only when switching to a different PO document
   useEffect(() => {
-    setFormData(initialData);
-    setPpnPreset(
-      initialData.ppnPercent === 11
-        ? '11'
-        : initialData.ppnPercent === 12
-        ? '12'
-        : initialData.ppnPercent === 0
-        ? '0'
-        : 'custom'
-    );
+    if (prevInitialIdRef.current !== initialData.id) {
+      prevInitialIdRef.current = initialData.id;
+      setFormData(initialData);
+      setPpnPreset(
+        initialData.ppnPercent === 11
+          ? '11'
+          : initialData.ppnPercent === 12
+          ? '12'
+          : initialData.ppnPercent === 0
+          ? '0'
+          : 'custom'
+      );
+    }
   }, [initialData]);
+
+  useEffect(() => {
+    onDraftChange?.(formData);
+  }, [formData, onDraftChange]);
 
   // Check duplicate PO number
   useEffect(() => {

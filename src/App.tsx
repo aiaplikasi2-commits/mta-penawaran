@@ -53,14 +53,28 @@ import {
 import { BottomNav } from './components/BottomNav.tsx';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt.tsx';
 import { CheckCircle2 } from 'lucide-react';
+import {
+  mergeSnapshotWithPending,
+  clearSessionKey,
+} from './utils/pendingSync.ts';
 
 export type NavTab = 'tambah' | 'rekap' | 'pelanggan' | 'pengaturan';
+
+const LETTER_SESSION_KEY = 'MTA_ACTIVE_LETTER_SESSION';
+const LETTER_EDIT_ID_KEY = 'MTA_ACTIVE_LETTER_EDIT_ID';
+const PENAWARAN_TAB_KEY = 'MTA_PENAWARAN_TAB';
 
 export default function App() {
   const [appMode, setAppMode] = useState<AppMode>(() => {
     return (localStorage.getItem('MTA_APP_MODE') as AppMode) || 'dashboard';
   });
-  const [activeTab, setActiveTab] = useState<NavTab>('rekap');
+  const [activeTab, setActiveTabState] = useState<NavTab>(() => {
+    return (localStorage.getItem(PENAWARAN_TAB_KEY) as NavTab) || 'rekap';
+  });
+  const setActiveTab = useCallback((tab: NavTab) => {
+    setActiveTabState(tab);
+    localStorage.setItem(PENAWARAN_TAB_KEY, tab);
+  }, []);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [settings, setSettings] = useState<CompanySettings>(DEFAULT_SETTINGS);
   const [letters, setLetters] = useState<LetterData[]>([]);
@@ -87,12 +101,14 @@ export default function App() {
     setAppMode(mode);
     if (nextTab === 'tambah') {
       clearDraftLetter().catch(() => {});
+      clearSessionKey(LETTER_SESSION_KEY);
+      clearSessionKey(LETTER_EDIT_ID_KEY);
       setActiveLetterForEdit(null);
       setLetterFormKey((k) => k + 1);
     }
     if (nextTab) setActiveTab(nextTab);
     localStorage.setItem('MTA_APP_MODE', mode);
-  }, [appMode, activeTab]);
+  }, [appMode, activeTab, setActiveTab]);
 
   // Thumb-accessible Back handler for Android
   const handleBackNavigation = useCallback(() => {
@@ -134,16 +150,24 @@ export default function App() {
   // Support native Android hardware/gesture back navigation
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
+      if (e.state && e.state.formDrafting) {
+        setAppMode('penawaran');
+        setActiveTab('tambah');
+        localStorage.setItem('MTA_APP_MODE', 'penawaran');
+        return;
+      }
       if (e.state && e.state.mode) {
         setAppMode(e.state.mode);
+        localStorage.setItem('MTA_APP_MODE', e.state.mode);
         if (e.state.tab) setActiveTab(e.state.tab);
       } else {
         setAppMode('dashboard');
+        localStorage.setItem('MTA_APP_MODE', 'dashboard');
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [setActiveTab]);
 
   // Toast helper
   const showToast = useCallback((msg: string) => {
@@ -171,6 +195,14 @@ export default function App() {
       setCustomers(loadedCustomers);
       setBasts(loadedBasts);
       setInvoices(loadedInvoices);
+
+      const savedEditId = localStorage.getItem(LETTER_EDIT_ID_KEY);
+      if (savedEditId) {
+        const found = loadedLetters.find((l) => l.id === savedEditId);
+        if (found) {
+          setActiveLetterForEdit(found);
+        }
+      }
     } catch (err) {
       console.error('Error loading data from IndexedDB:', err);
     } finally {
@@ -189,25 +221,33 @@ export default function App() {
     // 2. Load Local / Initial Data
     loadAllData();
 
-    // 3. Multi-device Real-time Listeners (Single Source of Truth)
+    // 3. Multi-device Real-time Listeners (Single Source of Truth with pending offline merge)
     const unsubSettings = subscribeSettings((newSettings) => {
       if (isMounted) setSettings(newSettings);
     });
 
     const unsubLetters = subscribeLetters((newList) => {
-      if (isMounted) setLetters(newList);
+      if (isMounted) {
+        setLetters((prev) => mergeSnapshotWithPending(newList, prev, 'MTA_PENDING_LETTERS'));
+      }
     });
 
     const unsubCustomers = subscribeCustomers((newList) => {
-      if (isMounted) setCustomers(newList);
+      if (isMounted) {
+        setCustomers((prev) => mergeSnapshotWithPending(newList, prev, 'MTA_PENDING_CUSTOMERS'));
+      }
     });
 
     const unsubBasts = subscribeBasts((newList) => {
-      if (isMounted) setBasts(newList);
+      if (isMounted) {
+        setBasts((prev) => mergeSnapshotWithPending(newList, prev, 'MTA_PENDING_BASTS'));
+      }
     });
 
     const unsubInvoices = subscribeInvoices((newList) => {
-      if (isMounted) setInvoices(newList);
+      if (isMounted) {
+        setInvoices((prev) => mergeSnapshotWithPending(newList, prev, 'MTA_PENDING_INVOICES'));
+      }
     });
 
     return () => {
@@ -310,6 +350,8 @@ export default function App() {
 
       await saveLetter(savedLetter);
       await clearDraftLetter();
+      clearSessionKey(LETTER_SESSION_KEY);
+      localStorage.setItem(LETTER_EDIT_ID_KEY, savedLetter.id);
       const addedNewClient = await syncCustomerFromLetter(savedLetter);
 
       // Auto-increment sequence number if this was a new letter using current sequence
@@ -381,6 +423,8 @@ export default function App() {
   // Edit Letter Trigger from Rekap
   const handleEditLetterFromRekap = (letter: LetterData) => {
     clearDraftLetter().catch(() => {});
+    clearSessionKey(LETTER_SESSION_KEY);
+    localStorage.setItem(LETTER_EDIT_ID_KEY, letter.id);
     setActiveLetterForEdit(letter);
     setLetterFormKey((k) => k + 1);
     setActiveTab('tambah');
@@ -612,6 +656,8 @@ export default function App() {
   // Reset to brand new empty letter
   const handleResetToNewLetter = async () => {
     await clearDraftLetter();
+    clearSessionKey(LETTER_SESSION_KEY);
+    clearSessionKey(LETTER_EDIT_ID_KEY);
     setActiveLetterForEdit(null);
     setLetterFormKey((k) => k + 1);
     setActiveTab('tambah');
@@ -622,8 +668,13 @@ export default function App() {
   const handleTabChange = async (nextTab: NavTab) => {
     if (nextTab === 'tambah') {
       await clearDraftLetter();
+      clearSessionKey(LETTER_SESSION_KEY);
+      clearSessionKey(LETTER_EDIT_ID_KEY);
       setActiveLetterForEdit(null);
       setLetterFormKey((k) => k + 1);
+    } else {
+      clearSessionKey(LETTER_SESSION_KEY);
+      clearSessionKey(LETTER_EDIT_ID_KEY);
     }
     setActiveTab(nextTab);
   };

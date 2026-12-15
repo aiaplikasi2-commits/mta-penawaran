@@ -16,6 +16,11 @@ import { FormInvoice } from './FormInvoice.tsx';
 import { InvoicePreviewModal } from './InvoicePreviewModal.tsx';
 import { formatInvoiceDate } from '../../services/invoicePdfGenerator.ts';
 import { formatNumberIndo } from '../../services/pdfGenerator.ts';
+import { mergeSnapshotWithPending, clearSessionKey } from '../../utils/pendingSync.ts';
+
+const INVOICE_VIEW_KEY = 'MTA_INVOICE_VIEW';
+const INVOICE_EDIT_ID_KEY = 'MTA_INVOICE_EDIT_ID';
+const INVOICE_SESSION_KEY = 'MTA_INVOICE_ACTIVE_SESSION';
 
 interface InvoiceModuleProps {
   settings: CompanySettings;
@@ -36,7 +41,13 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
 }) => {
   const [invoices, setInvoices] = useState<InvoiceData[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderData[]>([]);
-  const [activeView, setActiveView] = useState<'daftar' | 'form'>('daftar');
+  const [activeView, setActiveViewState] = useState<'daftar' | 'form'>(() => {
+    return (localStorage.getItem(INVOICE_VIEW_KEY) as 'daftar' | 'form') || 'daftar';
+  });
+  const setActiveView = (view: 'daftar' | 'form') => {
+    setActiveViewState(view);
+    localStorage.setItem(INVOICE_VIEW_KEY, view);
+  };
   const [editingInvoice, setEditingInvoice] = useState<InvoiceData | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceData | null>(null);
@@ -45,6 +56,8 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
   useEffect(() => {
     if (initialEditingInvoice) {
       localStorage.removeItem('MTA_INVOICE_DRAFT');
+      clearSessionKey(INVOICE_SESSION_KEY);
+      localStorage.setItem(INVOICE_EDIT_ID_KEY, initialEditingInvoice.id);
       setEditingInvoice(initialEditingInvoice);
       setFormKey((k) => k + 1);
       setActiveView('form');
@@ -56,6 +69,11 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
     try {
       const list = await getAllInvoices();
       setInvoices(list);
+      const savedEditId = localStorage.getItem(INVOICE_EDIT_ID_KEY);
+      if (savedEditId) {
+        const found = list.find((inv) => inv.id === savedEditId);
+        if (found) setEditingInvoice(found);
+      }
     } catch (e) {
       console.error('Error loading Invoice data:', e);
     } finally {
@@ -73,13 +91,13 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
     let isMounted = true;
     const unsub = subscribeInvoices((newList) => {
       if (isMounted) {
-        setInvoices(newList);
+        setInvoices((prev) => mergeSnapshotWithPending(newList, prev, 'MTA_PENDING_INVOICES'));
         setIsLoading(false);
       }
     });
     const unsubPos = subscribePurchaseOrders((newPos) => {
       if (isMounted) {
-        setPurchaseOrders(newPos);
+        setPurchaseOrders((prev) => mergeSnapshotWithPending(newPos, prev, 'MTA_PENDING_POS'));
       }
     });
 
@@ -92,6 +110,8 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
 
   const handleCreateNew = () => {
     localStorage.removeItem('MTA_INVOICE_DRAFT');
+    clearSessionKey(INVOICE_SESSION_KEY);
+    clearSessionKey(INVOICE_EDIT_ID_KEY);
     setEditingInvoice(null);
     setFormKey((k) => k + 1);
     setActiveView('form');
@@ -99,6 +119,8 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
 
   const handleEdit = (inv: InvoiceData) => {
     localStorage.removeItem('MTA_INVOICE_DRAFT');
+    clearSessionKey(INVOICE_SESSION_KEY);
+    localStorage.setItem(INVOICE_EDIT_ID_KEY, inv.id);
     setEditingInvoice(inv);
     setFormKey((k) => k + 1);
     setActiveView('form');
@@ -122,6 +144,8 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
   const handleSaveInvoice = async (inv: InvoiceData) => {
     await saveInvoice(inv);
     localStorage.removeItem('MTA_INVOICE_DRAFT');
+    clearSessionKey(INVOICE_SESSION_KEY);
+    clearSessionKey(INVOICE_EDIT_ID_KEY);
     setInvoices((prev) => [inv, ...prev.filter((i) => i.id !== inv.id)]);
     setActiveView('daftar');
     setEditingInvoice(null);
@@ -227,6 +251,8 @@ A/N ${inv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHNIK ABAD
     };
 
     localStorage.removeItem('MTA_INVOICE_DRAFT');
+    clearSessionKey(INVOICE_SESSION_KEY);
+    clearSessionKey(INVOICE_EDIT_ID_KEY);
     setEditingInvoice(converted);
     setFormKey((k) => k + 1);
     setActiveView('form');
@@ -300,6 +326,8 @@ A/N ${inv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHNIK ABAD
     };
 
     localStorage.removeItem('MTA_INVOICE_DRAFT');
+    clearSessionKey(INVOICE_SESSION_KEY);
+    clearSessionKey(INVOICE_EDIT_ID_KEY);
     setEditingInvoice(converted);
     setFormKey((k) => k + 1);
     setActiveView('form');
@@ -337,6 +365,8 @@ A/N ${inv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHNIK ABAD
           onSave={handleSaveInvoice}
           onPreview={(i) => setPreviewInvoice(i)}
           onBack={() => {
+            clearSessionKey(INVOICE_SESSION_KEY);
+            clearSessionKey(INVOICE_EDIT_ID_KEY);
             setEditingInvoice(null);
             setActiveView('daftar');
           }}

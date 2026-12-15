@@ -4,9 +4,11 @@ import {
   savePurchaseOrderOnline,
   deletePurchaseOrderOnline,
 } from './cloudSync.ts';
+import { readPendingIds, writePendingIds } from '../utils/pendingSync.ts';
 
 const DB_NAME = 'ADM_MTA_PO_DATABASE';
 const DB_VERSION = 1;
+export const PENDING_POS_KEY = 'MTA_PENDING_POS';
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -85,9 +87,16 @@ export async function savePurchaseOrder(po: PurchaseOrderData): Promise<void> {
     console.warn('Failed to save PO to local IDB, continuing with cloud save:', err);
   }
 
+  const pending = readPendingIds(PENDING_POS_KEY);
+  pending.add(po.id);
+  writePendingIds(PENDING_POS_KEY, pending);
+
   // Sync to Cloud Firestore
   try {
     await savePurchaseOrderOnline(po);
+    const updatedPending = readPendingIds(PENDING_POS_KEY);
+    updatedPending.delete(po.id);
+    writePendingIds(PENDING_POS_KEY, updatedPending);
   } catch (err) {
     console.error('Failed to sync PO to cloud:', err);
   }
@@ -97,6 +106,10 @@ export async function savePurchaseOrder(po: PurchaseOrderData): Promise<void> {
  * Delete purchase order (local cache + online cloud database)
  */
 export async function deletePurchaseOrder(id: string): Promise<void> {
+  const pending = readPendingIds(PENDING_POS_KEY);
+  pending.delete(id);
+  writePendingIds(PENDING_POS_KEY, pending);
+
   try {
     const db = await getPoDb();
     await db.delete('purchase_orders', id);

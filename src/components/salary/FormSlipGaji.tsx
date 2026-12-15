@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   UserCheck,
   Calculator,
@@ -14,6 +14,14 @@ import {
 } from 'lucide-react';
 import type { SlipGaji, Karyawan, SalarySettings } from '../../types/salary.ts';
 import { formatRupiahAlways } from '../../services/salaryPdfGenerator.ts';
+import { saveSessionJson, loadSessionJson, clearSessionKey } from '../../utils/pendingSync.ts';
+
+const SLIP_SESSION_KEY = 'MTA_SLIP_ACTIVE_SESSION';
+
+interface SlipSessionSnapshot {
+  karyawanId: string | null;
+  data: SlipGaji;
+}
 
 interface FormSlipGajiProps {
   karyawanList: Karyawan[];
@@ -56,43 +64,65 @@ export const FormSlipGaji: React.FC<FormSlipGajiProps> = ({
   const currentMonthName = BULAN_OPTIONS[now.getMonth()];
   const todayFormatted = now.toISOString().slice(0, 10);
 
+  const sessionSnapRef = useRef<SlipSessionSnapshot | null | undefined>(undefined);
+  if (sessionSnapRef.current === undefined) {
+    const rawSnap = loadSessionJson<SlipSessionSnapshot>(SLIP_SESSION_KEY);
+    const matches =
+      rawSnap &&
+      rawSnap.data &&
+      (!selectedKaryawanForSlip || rawSnap.karyawanId === selectedKaryawanForSlip.id);
+    sessionSnapRef.current = matches ? rawSnap : null;
+  }
+  const restored = sessionSnapRef.current?.data || null;
+  const restoredSessionRef = useRef(Boolean(restored));
+
   // Form State
   const [slipId, setSlipId] = useState<string>(
-    () => `slip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    () => restored?.id || `slip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
   );
-  const [selectedKaryawanId, setSelectedKaryawanId] = useState<string>('');
-  const [nama, setNama] = useState<string>('');
-  const [jabatan, setJabatan] = useState<string>('');
-  const [nik, setNik] = useState<string>('-');
-  const [nomorSlip, setNomorSlip] = useState<string>('01');
-  const [tanggal, setTanggal] = useState<string>(todayFormatted);
-  const [periodeBulan, setPeriodeBulan] = useState<string>(currentMonthName);
-  const [tahun, setTahun] = useState<number>(now.getFullYear());
+  const [selectedKaryawanId, setSelectedKaryawanId] = useState<string>(
+    restored?.karyawanId || ''
+  );
+  const [nama, setNama] = useState<string>(restored?.nama ?? '');
+  const [jabatan, setJabatan] = useState<string>(restored?.jabatan ?? '');
+  const [nik, setNik] = useState<string>(restored?.nik ?? '-');
+  const [nomorSlip, setNomorSlip] = useState<string>(restored?.nomorSlip ?? '01');
+  const [tanggal, setTanggal] = useState<string>(restored?.tanggal || todayFormatted);
+  const [periodeBulan, setPeriodeBulan] = useState<string>(
+    restored?.periodeBulan || currentMonthName
+  );
+  const [tahun, setTahun] = useState<number>(restored?.tahun || now.getFullYear());
 
   // Pendapatan State
-  const [gajiPokok, setGajiPokok] = useState<number>(0);
-  const [uangMakan, setUangMakan] = useState<number>(0);
-  const [transport, setTransport] = useState<number>(0);
-  const [thr, setThr] = useState<number>(0);
-  const [bonus, setBonus] = useState<number>(0);
-  const [lemburan, setLemburan] = useState<number>(0);
-  const [jamLembur, setJamLembur] = useState<number>(0);
-  const [masukKerja, setMasukKerja] = useState<number>(0);
+  const [gajiPokok, setGajiPokok] = useState<number>(restored?.gajiPokok ?? 0);
+  const [uangMakan, setUangMakan] = useState<number>(restored?.uangMakan ?? 0);
+  const [transport, setTransport] = useState<number>(restored?.transport ?? 0);
+  const [thr, setThr] = useState<number>(restored?.thr ?? 0);
+  const [bonus, setBonus] = useState<number>(restored?.bonus ?? 0);
+  const [lemburan, setLemburan] = useState<number>(restored?.lemburan ?? 0);
+  const [jamLembur, setJamLembur] = useState<number>(restored?.jamLembur ?? 0);
+  const [masukKerja, setMasukKerja] = useState<number>(restored?.masukKerja ?? 0);
 
   // Pemotongan State
-  const [pinjaman, setPinjaman] = useState<number>(0);
-  const [bpjsKetenagakerjaan, setBpjsKetenagakerjaan] = useState<number>(0);
-  const [pph21, setPph21] = useState<number>(0);
-  const [lainLain, setLainLain] = useState<number>(0);
-  const [potonganUangMakan, setPotonganUangMakan] = useState<number>(0);
+  const [pinjaman, setPinjaman] = useState<number>(restored?.pinjaman ?? 0);
+  const [bpjsKetenagakerjaan, setBpjsKetenagakerjaan] = useState<number>(
+    restored?.bpjsKetenagakerjaan ?? 0
+  );
+  const [pph21, setPph21] = useState<number>(restored?.pph21 ?? 0);
+  const [lainLain, setLainLain] = useState<number>(restored?.lainLain ?? 0);
+  const [potonganUangMakan, setPotonganUangMakan] = useState<number>(
+    restored?.potonganUangMakan ?? 0
+  );
 
   const [isSaving, setIsSaving] = useState(false);
+  const isDoneRef = useRef(false);
 
   // If a pre-selected employee was passed from DataKaryawan
   useEffect(() => {
-    if (selectedKaryawanForSlip) {
+    if (selectedKaryawanForSlip && !restoredSessionRef.current) {
       applyKaryawan(selectedKaryawanForSlip);
     }
+    restoredSessionRef.current = false;
   }, [selectedKaryawanForSlip]);
 
   const applyKaryawan = (emp: Karyawan) => {
@@ -177,8 +207,103 @@ export const FormSlipGaji: React.FC<FormSlipGajiProps> = ({
     updatedAt: new Date().toISOString(),
   };
 
+  const sessionSlipObject: SlipGaji = {
+    id: slipId,
+    nomorSlip,
+    tanggal,
+    periodeBulan,
+    tahun,
+    ...(selectedKaryawanId ? { karyawanId: selectedKaryawanId } : {}),
+    nama,
+    jabatan,
+    nik,
+    gajiPokok,
+    uangMakan,
+    transport,
+    thr,
+    bonus,
+    lemburan,
+    jamLembur,
+    masukKerja,
+    pinjaman,
+    bpjsKetenagakerjaan,
+    pph21,
+    lainLain,
+    potonganUangMakan,
+    totalPendapatan,
+    totalPotongan,
+    gajiBersih,
+    createdAt: restored?.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const sessionSnapDataRef = useRef<SlipSessionSnapshot>({
+    karyawanId: selectedKaryawanForSlip?.id || selectedKaryawanId || null,
+    data: sessionSlipObject,
+  });
+  sessionSnapDataRef.current = {
+    karyawanId: selectedKaryawanForSlip?.id || selectedKaryawanId || null,
+    data: sessionSlipObject,
+  };
+
+  useEffect(() => {
+    if (isDoneRef.current) return;
+    saveSessionJson(SLIP_SESSION_KEY, {
+      karyawanId: selectedKaryawanForSlip?.id || selectedKaryawanId || null,
+      data: sessionSlipObject,
+    });
+  }, [
+    slipId,
+    selectedKaryawanForSlip?.id,
+    selectedKaryawanId,
+    nama,
+    jabatan,
+    nik,
+    nomorSlip,
+    tanggal,
+    periodeBulan,
+    tahun,
+    gajiPokok,
+    uangMakan,
+    transport,
+    thr,
+    bonus,
+    lemburan,
+    jamLembur,
+    masukKerja,
+    pinjaman,
+    bpjsKetenagakerjaan,
+    pph21,
+    lainLain,
+    potonganUangMakan,
+    totalPendapatan,
+    totalPotongan,
+    gajiBersih,
+  ]);
+
+  useEffect(() => {
+    const flushSession = () => {
+      if (isDoneRef.current) return;
+      saveSessionJson(SLIP_SESSION_KEY, sessionSnapDataRef.current);
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushSession();
+    };
+    window.addEventListener('beforeunload', flushSession);
+    window.addEventListener('pagehide', flushSession);
+    window.addEventListener('blur', flushSession);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('beforeunload', flushSession);
+      window.removeEventListener('pagehide', flushSession);
+      window.removeEventListener('blur', flushSession);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+
   const handleReset = () => {
     if (confirm('Kosongkan semua data isian slip gaji ini?')) {
+      clearSessionKey(SLIP_SESSION_KEY);
       setSlipId(`slip_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
       setSelectedKaryawanId('');
       setNama('');
@@ -214,8 +339,11 @@ export const FormSlipGaji: React.FC<FormSlipGajiProps> = ({
 
     try {
       setIsSaving(true);
+      isDoneRef.current = true;
+      clearSessionKey(SLIP_SESSION_KEY);
       await onSaveSlip(currentSlipObject);
     } catch (e: any) {
+      isDoneRef.current = false;
       onToast('Gagal menyimpan slip: ' + (e.message || ''));
     } finally {
       setIsSaving(false);

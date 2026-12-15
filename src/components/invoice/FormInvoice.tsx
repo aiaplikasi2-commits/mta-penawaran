@@ -13,6 +13,16 @@ import type { PurchaseOrderData } from '../../types/po.ts';
 import { angkaKeTerbilang, generateNomorInvoiceBaru } from '../../services/invoiceDb.ts';
 import { formatNumberIndo } from '../../services/pdfGenerator.ts';
 import { getAllPurchaseOrders } from '../../services/poDb.ts';
+import { saveSessionJson, loadSessionJson, clearSessionKey } from '../../utils/pendingSync.ts';
+
+const INVOICE_SESSION_KEY = 'MTA_INVOICE_ACTIVE_SESSION';
+
+interface InvoiceSessionSnapshot {
+  editingId: string | null;
+  isUnsavedNew?: boolean;
+  draftId: string;
+  data: InvoiceData;
+}
 
 interface FormInvoiceProps {
   initialInvoice?: InvoiceData | null;
@@ -39,22 +49,35 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
 }) => {
   const todayStr = new Date().toISOString().slice(0, 10);
 
+  const sessionSnapRef = useRef<InvoiceSessionSnapshot | null | undefined>(undefined);
+  if (sessionSnapRef.current === undefined) {
+    const rawSnap = loadSessionJson<InvoiceSessionSnapshot>(INVOICE_SESSION_KEY);
+    const matches =
+      rawSnap &&
+      rawSnap.data &&
+      ((initialInvoice && rawSnap.editingId === initialInvoice.id) ||
+        (!initialInvoice && (!rawSnap.editingId || rawSnap.isUnsavedNew)));
+    sessionSnapRef.current = matches ? rawSnap : null;
+  }
+  const restoredData = sessionSnapRef.current?.data || null;
+  const seed = restoredData || initialInvoice;
+
   // Form States
   const [invoiceNumber, setInvoiceNumber] = useState(
-    initialInvoice?.invoiceNumber || generateNomorInvoiceBaru(existingInvoices)
+    seed?.invoiceNumber || generateNomorInvoiceBaru(existingInvoices)
   );
-  const [invoiceDate, setInvoiceDate] = useState(initialInvoice?.invoiceDate || todayStr);
-  const [nomorPo, setNomorPo] = useState(initialInvoice?.nomorPo || '');
+  const [invoiceDate, setInvoiceDate] = useState(seed?.invoiceDate || todayStr);
+  const [nomorPo, setNomorPo] = useState(seed?.nomorPo || '');
 
   // Kepada (Klien)
-  const [companyName, setCompanyName] = useState(initialInvoice?.companyName || '');
-  const [recipientName, setRecipientName] = useState(initialInvoice?.recipientName || '');
-  const [address, setAddress] = useState(initialInvoice?.address || '');
+  const [companyName, setCompanyName] = useState(seed?.companyName || '');
+  const [recipientName, setRecipientName] = useState(seed?.recipientName || '');
+  const [address, setAddress] = useState(seed?.address || '');
 
   // Items
   const [items, setItems] = useState<InvoiceItem[]>(
-    initialInvoice?.items && initialInvoice.items.length > 0
-      ? initialInvoice.items
+    seed?.items && seed.items.length > 0
+      ? seed.items
       : [
           {
             id: `item-${Date.now()}-1`,
@@ -69,23 +92,29 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
 
   // Trade-In
   const [tradeInActive, setTradeInActive] = useState<boolean>(
-    initialInvoice?.tradeInActive ?? false
+    seed?.tradeInActive ?? false
   );
   const [tradeInName, setTradeInName] = useState<string>(
-    initialInvoice?.tradeInName || 'Trade In Barang Bekas'
+    seed?.tradeInName || 'Trade In Barang Bekas'
   );
   const [tradeInValue, setTradeInValue] = useState<number>(
-    initialInvoice?.tradeInValue || 0
+    seed?.tradeInValue || 0
   );
 
   const [status, setStatus] = useState<'Belum Lunas' | 'Lunas' | 'Draft'>(
-    initialInvoice?.status || 'Belum Lunas'
+    seed?.status || 'Belum Lunas'
   );
   const [isSaving, setIsSaving] = useState(false);
   const [savedPos, setSavedPos] = useState<PurchaseOrderData[]>([]);
   const draftIdRef = useRef<string>(
-    initialInvoice?.id || `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    initialInvoice?.id ||
+      sessionSnapRef.current?.draftId ||
+      `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
   );
+  const isDoneRef = useRef(false);
+  const isUnsavedNew =
+    Boolean(initialInvoice && !existingInvoices.some((inv) => inv.id === initialInvoice.id)) ||
+    Boolean(sessionSnapRef.current?.isUnsavedNew);
 
   useEffect(() => {
     if (initialInvoice?.id) {
@@ -261,18 +290,18 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
   };
 
   // Build Invoice Data Object
-  const getCurrentInvoiceObject = (): InvoiceData => {
+  const getCurrentInvoiceObject = (forSession = false): InvoiceData => {
     return {
       id: initialInvoice?.id || draftIdRef.current,
-      invoiceNumber: invoiceNumber.trim(),
+      invoiceNumber: forSession ? invoiceNumber : invoiceNumber.trim(),
       invoiceDate,
-      nomorPo: nomorPo.trim(),
-      companyName: companyName.trim(),
-      recipientName: recipientName.trim(),
-      address: address.trim(),
-      items: items.filter((it) => it.description.trim().length > 0),
+      nomorPo: forSession ? nomorPo : nomorPo.trim(),
+      companyName: forSession ? companyName : companyName.trim(),
+      recipientName: forSession ? recipientName : recipientName.trim(),
+      address: forSession ? address : address.trim(),
+      items: forSession ? items : items.filter((it) => it.description.trim().length > 0),
       tradeInActive,
-      tradeInName: tradeInName.trim(),
+      tradeInName: forSession ? tradeInName : tradeInName.trim(),
       tradeInValue: effectiveTradeIn,
       discountActive: false,
       discountValue: 0,
@@ -286,9 +315,67 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
       bankAccountNumber: (settings.bankAccountNumber || initialInvoice?.bankAccountNumber || '167-00-0529426-8').trim(),
       signatoryName: settings.signatoryName || 'MUHAMAD RIDHO',
       status,
-      createdAt: initialInvoice?.createdAt || new Date().toISOString(),
+      createdAt: initialInvoice?.createdAt || restoredData?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+  };
+
+  const sessionObjRef = useRef<() => InvoiceData>(() => getCurrentInvoiceObject(true));
+  sessionObjRef.current = () => getCurrentInvoiceObject(true);
+
+  useEffect(() => {
+    if (isDoneRef.current) return;
+    saveSessionJson(INVOICE_SESSION_KEY, {
+      editingId: initialInvoice?.id || null,
+      isUnsavedNew,
+      draftId: draftIdRef.current,
+      data: getCurrentInvoiceObject(true),
+    });
+  }, [
+    initialInvoice?.id,
+    isUnsavedNew,
+    invoiceNumber,
+    invoiceDate,
+    nomorPo,
+    companyName,
+    recipientName,
+    address,
+    items,
+    tradeInActive,
+    tradeInName,
+    tradeInValue,
+    status,
+  ]);
+
+  useEffect(() => {
+    const flushSession = () => {
+      if (isDoneRef.current) return;
+      saveSessionJson(INVOICE_SESSION_KEY, {
+        editingId: initialInvoice?.id || null,
+        isUnsavedNew,
+        draftId: draftIdRef.current,
+        data: sessionObjRef.current(),
+      });
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushSession();
+    };
+    window.addEventListener('beforeunload', flushSession);
+    window.addEventListener('pagehide', flushSession);
+    window.addEventListener('blur', flushSession);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('beforeunload', flushSession);
+      window.removeEventListener('pagehide', flushSession);
+      window.removeEventListener('blur', flushSession);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [initialInvoice?.id, isUnsavedNew]);
+
+  const handleBack = () => {
+    isDoneRef.current = true;
+    clearSessionKey(INVOICE_SESSION_KEY);
+    onBack();
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -309,8 +396,11 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
     try {
       setIsSaving(true);
       const toSave = getCurrentInvoiceObject();
+      isDoneRef.current = true;
+      clearSessionKey(INVOICE_SESSION_KEY);
       await onSave(toSave);
     } catch {
+      isDoneRef.current = false;
       onToast('Gagal menyimpan invoice');
     } finally {
       setIsSaving(false);
@@ -324,7 +414,7 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onBack}
+            onClick={handleBack}
             className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
             title="Kembali"
           >
@@ -720,7 +810,7 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
         <div className="flex items-center justify-between gap-2 pt-1">
           <button
             type="button"
-            onClick={onBack}
+            onClick={handleBack}
             className="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50"
           >
             Batal

@@ -19,6 +19,15 @@ import type { BastData, BastItem } from '../../types/bast.ts';
 import type { CompanySettings, Customer, LetterData } from '../../types/index.ts';
 import { generateHariTerbilang, generateNomorBastBaru } from '../../services/bastDb.ts';
 import { getAllPurchaseOrders } from '../../services/poDb.ts';
+import { saveSessionJson, loadSessionJson, clearSessionKey } from '../../utils/pendingSync.ts';
+
+const BAST_SESSION_KEY = 'MTA_BAST_ACTIVE_SESSION';
+
+interface BastSessionSnapshot {
+  editingId: string | null;
+  draftId: string;
+  data: BastData;
+}
 
 interface FormBastProps {
   initialBast?: BastData | null;
@@ -45,42 +54,55 @@ export const FormBast: React.FC<FormBastProps> = ({
 }) => {
   const todayStr = new Date().toISOString().slice(0, 10);
 
+  const sessionSnapRef = useRef<BastSessionSnapshot | null | undefined>(undefined);
+  if (sessionSnapRef.current === undefined) {
+    const rawSnap = loadSessionJson<BastSessionSnapshot>(BAST_SESSION_KEY);
+    const matches =
+      rawSnap &&
+      rawSnap.data &&
+      ((!initialBast && !rawSnap.editingId) ||
+        (initialBast && rawSnap.editingId === initialBast.id));
+    sessionSnapRef.current = matches ? rawSnap : null;
+  }
+  const restoredData = sessionSnapRef.current?.data || null;
+  const seed = restoredData || initialBast;
+
   // Form States
   const [nomorBast, setNomorBast] = useState(
-    initialBast?.nomorBast || generateNomorBastBaru(existingBasts)
+    seed?.nomorBast || generateNomorBastBaru(existingBasts)
   );
-  const [nomorPo, setNomorPo] = useState(initialBast?.nomorPo || '');
-  const [tanggalBast, setTanggalBast] = useState(initialBast?.tanggalBast || todayStr);
+  const [nomorPo, setNomorPo] = useState(seed?.nomorPo || '');
+  const [tanggalBast, setTanggalBast] = useState(seed?.tanggalBast || todayStr);
   const [hariTerbilang, setHariTerbilang] = useState(
-    initialBast?.hariTerbilang || generateHariTerbilang(todayStr)
+    seed?.hariTerbilang || generateHariTerbilang(seed?.tanggalBast || todayStr)
   );
 
   // Pihak Pertama (Klien) - Semua Opsional (tidak wajib)
-  const [pihakPertamaNama, setPihakPertamaNama] = useState(initialBast?.pihakPertamaNama || '');
+  const [pihakPertamaNama, setPihakPertamaNama] = useState(seed?.pihakPertamaNama || '');
   const [pihakPertamaJabatan, setPihakPertamaJabatan] = useState(
-    initialBast?.pihakPertamaJabatan || ''
+    seed?.pihakPertamaJabatan || ''
   );
   const [pihakPertamaPerusahaan, setPihakPertamaPerusahaan] = useState(
-    initialBast?.pihakPertamaPerusahaan || ''
+    seed?.pihakPertamaPerusahaan || ''
   );
   const [pihakPertamaAlamat, setPihakPertamaAlamat] = useState(
-    initialBast?.pihakPertamaAlamat || ''
+    seed?.pihakPertamaAlamat || ''
   );
 
   // Pihak Kedua (MTA)
   const [pihakKeduaNama, setPihakKeduaNama] = useState(
-    initialBast?.pihakKeduaNama || settings.signatoryName || 'MUHAMAD RIDHO'
+    seed?.pihakKeduaNama || settings.signatoryName || 'MUHAMAD RIDHO'
   );
   const [pihakKeduaAlamat, setPihakKeduaAlamat] = useState(
-    initialBast?.pihakKeduaAlamat ||
+    seed?.pihakKeduaAlamat ||
       settings.address ||
       'Jln. Letda Nasir No. 58 Bogor, 16966 Kel. Cikeas Udik Kec. Gunung Putri Bogor'
   );
 
   // Items
   const [items, setItems] = useState<BastItem[]>(
-    initialBast?.items && initialBast.items.length > 0
-      ? initialBast.items
+    seed?.items && seed.items.length > 0
+      ? seed.items
       : [
           {
             id: `item-${Date.now()}-1`,
@@ -91,15 +113,18 @@ export const FormBast: React.FC<FormBastProps> = ({
   );
 
   // Periode Pelaksanaan & Kota
-  const [tanggalMulai, setTanggalMulai] = useState(initialBast?.tanggalMulai || todayStr);
-  const [tanggalSelesai, setTanggalSelesai] = useState(initialBast?.tanggalSelesai || todayStr);
-  const [kota, setKota] = useState(initialBast?.kota || settings.city || 'Bogor');
-  const [status, setStatus] = useState<'Draft' | 'Selesai'>(initialBast?.status || 'Selesai');
+  const [tanggalMulai, setTanggalMulai] = useState(seed?.tanggalMulai || todayStr);
+  const [tanggalSelesai, setTanggalSelesai] = useState(seed?.tanggalSelesai || todayStr);
+  const [kota, setKota] = useState(seed?.kota || settings.city || 'Bogor');
+  const [status, setStatus] = useState<'Draft' | 'Selesai'>(seed?.status || 'Selesai');
   const [isSaving, setIsSaving] = useState(false);
   const [savedPos, setSavedPos] = useState<any[]>([]);
   const draftIdRef = useRef<string>(
-    initialBast?.id || `bast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    initialBast?.id ||
+      sessionSnapRef.current?.draftId ||
+      `bast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
   );
+  const isDoneRef = useRef(false);
 
   useEffect(() => {
     if (initialBast?.id) {
@@ -285,8 +310,8 @@ export const FormBast: React.FC<FormBastProps> = ({
     );
   }, [nomorBast, existingBasts, initialBast?.id]);
 
-  // Build current BAST object
-  const getCurrentBastObject = (): BastData => {
+  // Build current BAST object (allowEmptyItems = true for in-progress session backup)
+  const getCurrentBastObject = (allowEmptyItems = false): BastData => {
     return {
       id: initialBast?.id || draftIdRef.current,
       nomorBast: nomorBast.trim(),
@@ -299,7 +324,7 @@ export const FormBast: React.FC<FormBastProps> = ({
       pihakPertamaAlamat: pihakPertamaAlamat.trim(),
       pihakKeduaNama: pihakKeduaNama.trim(),
       pihakKeduaAlamat: pihakKeduaAlamat.trim(),
-      items: items.filter((it) => it.name.trim().length > 0),
+      items: allowEmptyItems ? items : items.filter((it) => it.name.trim().length > 0),
       tanggalMulai,
       tanggalSelesai,
       kota: kota.trim(),
@@ -308,6 +333,59 @@ export const FormBast: React.FC<FormBastProps> = ({
       updatedAt: new Date().toISOString(),
     };
   };
+
+  const sessionObjRef = useRef<() => BastData>(() => getCurrentBastObject(true));
+  sessionObjRef.current = () => getCurrentBastObject(true);
+
+  useEffect(() => {
+    if (isDoneRef.current) return;
+    saveSessionJson(BAST_SESSION_KEY, {
+      editingId: initialBast?.id || null,
+      draftId: draftIdRef.current,
+      data: getCurrentBastObject(true),
+    });
+  }, [
+    initialBast?.id,
+    nomorBast,
+    nomorPo,
+    tanggalBast,
+    hariTerbilang,
+    pihakPertamaNama,
+    pihakPertamaJabatan,
+    pihakPertamaPerusahaan,
+    pihakPertamaAlamat,
+    pihakKeduaNama,
+    pihakKeduaAlamat,
+    items,
+    tanggalMulai,
+    tanggalSelesai,
+    kota,
+    status,
+  ]);
+
+  useEffect(() => {
+    const flushSession = () => {
+      if (isDoneRef.current) return;
+      saveSessionJson(BAST_SESSION_KEY, {
+        editingId: initialBast?.id || null,
+        draftId: draftIdRef.current,
+        data: sessionObjRef.current(),
+      });
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushSession();
+    };
+    window.addEventListener('beforeunload', flushSession);
+    window.addEventListener('pagehide', flushSession);
+    window.addEventListener('blur', flushSession);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('beforeunload', flushSession);
+      window.removeEventListener('pagehide', flushSession);
+      window.removeEventListener('blur', flushSession);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [initialBast?.id]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -327,8 +405,11 @@ export const FormBast: React.FC<FormBastProps> = ({
     try {
       setIsSaving(true);
       const toSave = getCurrentBastObject();
+      isDoneRef.current = true;
+      clearSessionKey(BAST_SESSION_KEY);
       await onSave(toSave);
     } catch {
+      isDoneRef.current = false;
       onToast('Gagal menyimpan dokumen BAST');
     } finally {
       setIsSaving(false);
@@ -342,7 +423,11 @@ export const FormBast: React.FC<FormBastProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onBack}
+            onClick={() => {
+              isDoneRef.current = true;
+              clearSessionKey(BAST_SESSION_KEY);
+              onBack();
+            }}
             className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
             title="Kembali"
           >
@@ -803,7 +888,11 @@ export const FormBast: React.FC<FormBastProps> = ({
         <div className="flex items-center justify-between gap-2 pt-2">
           <button
             type="button"
-            onClick={onBack}
+            onClick={() => {
+              isDoneRef.current = true;
+              clearSessionKey(BAST_SESSION_KEY);
+              onBack();
+            }}
             className="px-5 py-2.5 rounded-xl border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50"
           >
             Batal
