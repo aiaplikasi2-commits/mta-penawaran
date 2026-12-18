@@ -14,7 +14,7 @@ import {
 import { db, OperationType, handleFirestoreError } from './firebase.ts';
 import type { CompanySettings, Customer, LetterData } from '../types/index.ts';
 import type { BastData } from '../types/bast.ts';
-import type { InvoiceData } from '../types/invoice.ts';
+import type { InvoiceData, InvoiceDraftRecord } from '../types/invoice.ts';
 import type { Karyawan, SlipGaji } from '../types/salary.ts';
 import type { PurchaseOrderData } from '../types/po.ts';
 import { DEFAULT_SETTINGS, getCompanySettings, getAllLetters, getAllCustomers } from './db.ts';
@@ -333,6 +333,60 @@ export async function deleteInvoiceOnline(id: string): Promise<void> {
   } catch (error) {
     notifySyncState('GAGAL SINKRON', 'Gagal menghapus Invoice');
     handleFirestoreError(error, OperationType.DELETE, `invoices/${id}`);
+  }
+}
+
+// ----------------------------------------------------------------------
+// 5B. INVOICE DRAFTS (AUTOSAVE & RECOVERY)
+// ----------------------------------------------------------------------
+export function subscribeInvoiceDrafts(callback: (drafts: InvoiceDraftRecord[]) => void): Unsubscribe {
+  const draftsRef = collection(db, 'invoice_drafts');
+  return onSnapshot(
+    draftsRef,
+    (snapshot) => {
+      const list: InvoiceDraftRecord[] = [];
+      snapshot.forEach((d) => {
+        list.push(d.data() as InvoiceDraftRecord);
+      });
+      list.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+      callback(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'invoice_drafts');
+    }
+  );
+}
+
+export async function getAllInvoiceDraftsOnline(): Promise<InvoiceDraftRecord[]> {
+  try {
+    const snap = await getDocs(collection(db, 'invoice_drafts'));
+    const list = snap.empty ? [] : snap.docs.map((d) => d.data() as InvoiceDraftRecord);
+    return list.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'invoice_drafts');
+  }
+}
+
+export async function saveInvoiceDraftOnline(draft: InvoiceDraftRecord): Promise<void> {
+  try {
+    const docRef = doc(db, 'invoice_drafts', draft.draftId);
+    const payload = stripUndefined({
+      ...draft,
+      syncStatus: 'synced' as const,
+      updatedAt: draft.updatedAt || new Date().toISOString(),
+    });
+    await setDoc(docRef, payload, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `invoice_drafts/${draft.draftId}`);
+  }
+}
+
+export async function deleteInvoiceDraftOnline(draftId: string): Promise<void> {
+  try {
+    const docRef = doc(db, 'invoice_drafts', draftId);
+    await deleteDoc(docRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `invoice_drafts/${draftId}`);
   }
 }
 

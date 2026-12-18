@@ -47,8 +47,16 @@ service cloud.firestore {
     match /invoices/{invoiceId} {
       allow get: if isValidId(invoiceId);
       allow list: if true;
-      allow write: if isValidId(invoiceId) && request.resource.data.size() <= 35;
+      allow write: if isValidId(invoiceId) && request.resource.data.size() <= 45;
       allow delete: if isValidId(invoiceId);
+    }
+
+    // Invoice Drafts (Autosave & Recovery)
+    match /invoice_drafts/{draftId} {
+      allow get: if isValidId(draftId);
+      allow list: if true;
+      allow write: if isValidId(draftId) && request.resource.data.size() <= 15;
+      allow delete: if isValidId(draftId);
     }
 
     // Karyawan

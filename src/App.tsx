@@ -30,7 +30,7 @@ import { PoTrackerModal } from './components/dashboard/PoTrackerModal.tsx';
 import { UploadPoModule } from './components/po/UploadPoModule.tsx';
 import { PanduanAplikasi } from './components/PanduanAplikasi.tsx';
 import type { BastData, BastItem } from './types/bast.ts';
-import type { InvoiceData, InvoiceItem } from './types/invoice.ts';
+import type { InvoiceData, InvoiceDraftRecord, InvoiceItem } from './types/invoice.ts';
 import type { PurchaseOrderData } from './types/po.ts';
 import {
   getAllBasts,
@@ -40,7 +40,10 @@ import {
 import {
   getAllInvoices,
   generateNomorInvoiceBaru,
-  angkaKeTerbilang,
+  getAllInvoiceDrafts,
+  getLocalDraftsSync,
+  deleteInvoiceDraft,
+  flushPendingInvoiceDrafts,
 } from './services/invoiceDb.ts';
 import {
   initializeAndMigrateToCloud,
@@ -49,14 +52,17 @@ import {
   subscribeCustomers,
   subscribeBasts,
   subscribeInvoices,
+  subscribeInvoiceDrafts,
 } from './services/cloudSync.ts';
 import { BottomNav } from './components/BottomNav.tsx';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt.tsx';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, FileClock, Play, Plus, Trash2, X } from 'lucide-react';
 import {
   mergeSnapshotWithPending,
   clearSessionKey,
 } from './utils/pendingSync.ts';
+import { normalizeInvoiceData, calculateInvoiceTotals } from './utils/invoiceCalculations.ts';
+import { formatNumberIndo } from './services/pdfGenerator.ts';
 
 export type NavTab = 'tambah' | 'rekap' | 'pelanggan' | 'pengaturan';
 
@@ -88,27 +94,55 @@ export default function App() {
   const [previewModalLetter, setPreviewModalLetter] = useState<LetterData | null>(null);
   const [shareModalLetter, setShareModalLetter] = useState<LetterData | null>(null);
   const [preloadedInvoice, setPreloadedInvoice] = useState<InvoiceData | null>(null);
+  const [preloadedInvoiceDraft, setPreloadedInvoiceDraft] = useState<InvoiceDraftRecord | null>(null);
+  const [forceNewInvoiceNonce, setForceNewInvoiceNonce] = useState(0);
+  const [invoiceDrafts, setInvoiceDrafts] = useState<InvoiceDraftRecord[]>(() =>
+    getLocalDraftsSync()
+  );
+  const [dismissDraftBanner, setDismissDraftBanner] = useState(false);
+  const [draftDeleteCandidate, setDraftDeleteCandidate] = useState<string | null>(null);
+  const invoiceLeaveGuardRef = useRef<((proceed: () => void) => void) | null>(null);
+  const registerInvoiceLeaveGuard = useCallback(
+    (guard: ((proceed: () => void) => void) | null) => {
+      invoiceLeaveGuardRef.current = guard;
+    },
+    []
+  );
   const [preloadedBast, setPreloadedBast] = useState<BastData | null>(null);
   const [isPoModalOpen, setIsPoModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Switch mode handler with history push for native Android Back support
-  const handleModeChange = useCallback((mode: AppMode, nextTab?: NavTab) => {
-    if (mode !== appMode) {
-      window.history.pushState({ mode, tab: nextTab || activeTab }, '', window.location.pathname);
-    }
-    setAppMode(mode);
-    if (nextTab === 'tambah') {
-      clearDraftLetter().catch(() => {});
-      clearSessionKey(LETTER_SESSION_KEY);
-      clearSessionKey(LETTER_EDIT_ID_KEY);
-      setActiveLetterForEdit(null);
-      setLetterFormKey((k) => k + 1);
-    }
-    if (nextTab) setActiveTab(nextTab);
-    localStorage.setItem('MTA_APP_MODE', mode);
-  }, [appMode, activeTab, setActiveTab]);
+  const executeModeChange = useCallback(
+    (mode: AppMode, nextTab?: NavTab) => {
+      if (mode !== appMode) {
+        window.history.pushState({ mode, tab: nextTab || activeTab }, '', window.location.pathname);
+      }
+      setAppMode(mode);
+      if (nextTab === 'tambah') {
+        clearDraftLetter().catch(() => {});
+        clearSessionKey(LETTER_SESSION_KEY);
+        clearSessionKey(LETTER_EDIT_ID_KEY);
+        setActiveLetterForEdit(null);
+        setLetterFormKey((k) => k + 1);
+      }
+      if (nextTab) setActiveTab(nextTab);
+      localStorage.setItem('MTA_APP_MODE', mode);
+    },
+    [appMode, activeTab, setActiveTab]
+  );
+
+  // Switch mode handler with history push + Invoice unsaved leave guard
+  const handleModeChange = useCallback(
+    (mode: AppMode, nextTab?: NavTab) => {
+      if (appMode === 'invoice' && mode !== 'invoice' && invoiceLeaveGuardRef.current) {
+        invoiceLeaveGuardRef.current(() => executeModeChange(mode, nextTab));
+        return;
+      }
+      executeModeChange(mode, nextTab);
+    },
+    [appMode, executeModeChange]
+  );
 
   // Thumb-accessible Back handler for Android
   const handleBackNavigation = useCallback(() => {
@@ -135,7 +169,7 @@ export default function App() {
         return;
       }
     }
-    // Return to dashboard
+    // Return to dashboard (protected by invoice leave guard if active)
     handleModeChange('dashboard');
   }, [
     previewModalLetter,
@@ -144,6 +178,7 @@ export default function App() {
     isSidebarOpen,
     appMode,
     activeTab,
+    setActiveTab,
     handleModeChange,
   ]);
 
@@ -244,11 +279,33 @@ export default function App() {
       }
     });
 
+    const loadAllDraftsSafely = async () => {
+      try {
+        const list = await getAllInvoiceDrafts();
+        if (isMounted) setInvoiceDrafts(list);
+      } catch {}
+    };
+    loadAllDraftsSafely();
+
     const unsubInvoices = subscribeInvoices((newList) => {
       if (isMounted) {
         setInvoices((prev) => mergeSnapshotWithPending(newList, prev, 'MTA_PENDING_INVOICES'));
       }
     });
+
+    const unsubInvoiceDrafts = subscribeInvoiceDrafts(() => {
+      if (isMounted) {
+        loadAllDraftsSafely();
+      }
+    });
+
+    const handleAppOnline = async () => {
+      await flushPendingInvoiceDrafts().catch(() => 0);
+      if (isMounted) {
+        loadAllDraftsSafely();
+      }
+    };
+    window.addEventListener('online', handleAppOnline);
 
     return () => {
       isMounted = false;
@@ -257,6 +314,8 @@ export default function App() {
       unsubCustomers();
       unsubBasts();
       unsubInvoices();
+      unsubInvoiceDrafts();
+      window.removeEventListener('online', handleAppOnline);
     };
   }, [loadAllData]);
 
@@ -436,24 +495,27 @@ export default function App() {
       const invNumber = generateNomorInvoiceBaru(invoices);
       const today = new Date().toISOString().slice(0, 10);
 
-      const mappedItems: InvoiceItem[] = (letter.items || []).map((it, idx) => ({
-        id: `inv-item-${Date.now()}-${idx}`,
-        description: it.description,
-        qty: Number(it.qty) || 1,
-        satuan: it.satuan || 'unit',
-        price: Number(it.price) || 0,
-        total: (Number(it.qty) || 1) * (Number(it.price) || 0),
-      }));
+      const mappedItems: InvoiceItem[] = (letter.items || []).map((it, idx) => {
+        const qty = Number(it.qty) || 1;
+        const price = Number(it.price) || 0;
+        return {
+          id: `inv-item-${Date.now()}-${idx}`,
+          category: 'A',
+          description: it.description,
+          qty,
+          satuan: it.satuan || 'unit',
+          price,
+          total: Math.round(qty * price),
+        };
+      });
 
-      const subtotal = mappedItems.reduce((acc, it) => acc + (it.total || 0), 0);
       const tradeInVal =
         letter.tradeInActive && letter.tradeIn
           ? Number(letter.tradeIn.totalValue) ||
             (Number(letter.tradeIn.qty) || 1) * (Number(letter.tradeIn.unitValue) || 0)
           : 0;
-      const total = Math.max(0, subtotal - tradeInVal);
 
-      const converted: InvoiceData = {
+      const converted = normalizeInvoiceData({
         id: `inv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         invoiceNumber: invNumber,
         invoiceDate: today,
@@ -465,13 +527,29 @@ export default function App() {
         tradeInActive: letter.tradeInActive || false,
         tradeInName: letter.tradeIn?.name || 'Trade In Barang Bekas',
         tradeInValue: tradeInVal,
+        tradeInItems:
+          letter.tradeInActive && tradeInVal > 0
+            ? [
+                {
+                  id: `ti-ltr-${Date.now()}`,
+                  name: letter.tradeIn?.name || 'Trade In Barang Bekas',
+                  brand: '',
+                  model: '',
+                  condition: '',
+                  serialNumber: '',
+                  notes: '',
+                  value: tradeInVal,
+                },
+              ]
+            : [],
         discountActive: false,
+        discountType: 'nominal',
         discountValue: 0,
         ppnActive: false,
         ppnPercent: 11,
-        subtotal,
-        total,
-        terbilang: angkaKeTerbilang(total),
+        subtotal: 0,
+        total: 0,
+        terbilang: '',
         bankName: settings.bankName || 'Mandiri',
         bankAccountName: settings.bankAccountName || 'CV. MULIA TEKHNIK ABADI',
         bankAccountNumber: settings.bankAccountNumber || '167-00-0529426-8',
@@ -479,7 +557,7 @@ export default function App() {
         status: 'Belum Lunas',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      };
+      });
 
       setPreloadedInvoice(converted);
       handleModeChange('invoice');
@@ -506,6 +584,7 @@ export default function App() {
         const total = Number(it.totalPrice) || Math.round(qty * price);
         return {
           id: `inv-po-item-${Date.now()}-${idx}`,
+          category: 'A',
           description,
           qty,
           satuan: it.satuan || 'unit',
@@ -514,10 +593,7 @@ export default function App() {
         };
       });
 
-      const subtotal = mappedItems.reduce((acc, it) => acc + (it.total || 0), 0);
-      const total = Math.max(0, subtotal);
-
-      const converted: InvoiceData = {
+      const converted = normalizeInvoiceData({
         id: `inv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         invoiceNumber: invNumber,
         invoiceDate: today,
@@ -531,6 +607,7 @@ export default function App() {
             : [
                 {
                   id: `inv-po-item-${Date.now()}-1`,
+                  category: 'A',
                   description: '',
                   qty: 1,
                   satuan: 'unit',
@@ -539,15 +616,15 @@ export default function App() {
                 },
               ],
         tradeInActive: false,
-        tradeInName: 'Trade In Barang Bekas',
-        tradeInValue: 0,
+        tradeInItems: [],
         discountActive: false,
+        discountType: 'nominal',
         discountValue: 0,
         ppnActive: false,
         ppnPercent: 11,
-        subtotal,
-        total,
-        terbilang: angkaKeTerbilang(total),
+        subtotal: 0,
+        total: 0,
+        terbilang: '',
         bankName: settings.bankName || 'Mandiri',
         bankAccountName: settings.bankAccountName || 'CV. MULIA TEKHNIK ABADI',
         bankAccountNumber: settings.bankAccountNumber || '167-00-0529426-8',
@@ -555,7 +632,7 @@ export default function App() {
         status: 'Belum Lunas',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      };
+      });
 
       setPreloadedInvoice(converted);
       handleModeChange('invoice');
@@ -704,6 +781,87 @@ export default function App() {
 
       {/* 2. MAIN ACTIVE VIEW CONTENT */}
       <main className={`flex-1 w-full ${appMode !== 'dashboard' ? 'pb-24 sm:pb-28' : ''}`}>
+        {/* GLOBAL DRAFT INVOICE RECOVERY NOTICE WHEN OUTSIDE INVOICE MODULE */}
+        {invoiceDrafts.length > 0 && appMode !== 'invoice' && !dismissDraftBanner && (
+          <div className="max-w-5xl mx-auto px-2.5 sm:px-4 pt-3">
+            <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-3 sm:p-3.5 shadow-md space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <FileClock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-xs sm:text-sm text-amber-950 uppercase tracking-wide">
+                      DITEMUKAN DRAFT INVOICE YANG BELUM SELESAI
+                    </h3>
+                    <p className="text-[11px] text-amber-900">
+                      {invoiceDrafts[0].data.invoiceNumber || '(Tanpa Nomor)'} •{' '}
+                      <strong className="uppercase">
+                        {invoiceDrafts[0].data.companyName ||
+                          invoiceDrafts[0].data.recipientName ||
+                          'Klien Belum Diisi'}
+                      </strong>{' '}
+                      • Rp{' '}
+                      {formatNumberIndo(
+                        calculateInvoiceTotals(invoiceDrafts[0].data).grandTotal
+                      )}
+                      {invoiceDrafts.length > 1
+                        ? ` (+${invoiceDrafts.length - 1} draft lainnya)`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDismissDraftBanner(true)}
+                  className="p-1 text-amber-700 hover:bg-amber-200/70 rounded-lg"
+                  title="Tutup sementara (draft tidak dihapus)"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreloadedInvoiceDraft(invoiceDrafts[0]);
+                    handleModeChange('invoice');
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0b223d] hover:bg-blue-900 text-white font-bold text-xs shadow-xs"
+                >
+                  <Play className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Lanjutkan Draft</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDraftDeleteCandidate(invoiceDrafts[0].draftId)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-300"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus Draft</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreloadedInvoiceDraft(null);
+                    setPreloadedInvoice(null);
+                    setForceNewInvoiceNonce((n) => n + 1);
+                    handleModeChange('invoice');
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-950 font-bold text-xs border border-amber-300"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Buat Invoice Baru</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* MODE: DASHBOARD / BERANDA UTAMA (MOCKUP HVAC MTA) */}
         {appMode === 'dashboard' ? (
           <DashboardBeranda
@@ -749,6 +907,11 @@ export default function App() {
             letters={letters}
             initialEditingInvoice={preloadedInvoice}
             onClearInitialInvoice={() => setPreloadedInvoice(null)}
+            initialDraft={preloadedInvoiceDraft}
+            onClearInitialDraft={() => setPreloadedInvoiceDraft(null)}
+            forceNewNonce={forceNewInvoiceNonce}
+            onRegisterLeaveGuard={registerInvoiceLeaveGuard}
+            onDraftsUpdated={setInvoiceDrafts}
             onToast={showToast}
           />
         ) : appMode === 'gaji' ? (
@@ -900,10 +1063,15 @@ export default function App() {
         onClose={() => setIsSidebarOpen(false)}
         settings={settings}
         onNavigate={(mode, tab) => {
-          handleModeChange(mode);
-          if (tab) handleTabChange(tab as NavTab);
+          handleModeChange(mode, tab as NavTab);
         }}
-        onOpenPoTracker={() => setIsPoModalOpen(true)}
+        onOpenPoTracker={() => {
+          if (appMode === 'invoice' && invoiceLeaveGuardRef.current) {
+            invoiceLeaveGuardRef.current(() => setIsPoModalOpen(true));
+            return;
+          }
+          setIsPoModalOpen(true);
+        }}
       />
 
       {/* 3B. PO TRACKER MODAL */}
@@ -966,6 +1134,43 @@ export default function App() {
         <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] bg-slate-900/95 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 backdrop-blur-md border border-slate-700 animate-in fade-in slide-in-from-top-4 duration-200">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span className="flex-1 leading-snug">{toast}</span>
+        </div>
+      )}
+
+      {/* 6B. KONFIRMASI HAPUS DRAFT GLOBAL */}
+      {draftDeleteCandidate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-xl w-full max-w-xs p-4 shadow-2xl text-slate-800 space-y-3">
+            <h3 className="text-center font-bold text-sm text-slate-900">
+              Hapus Draft Invoice ini?
+            </h3>
+            <p className="text-[11px] text-slate-500 text-center">
+              Data pada draft ini akan dihapus permanen.
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDraftDeleteCandidate(null)}
+                className="flex-1 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const id = draftDeleteCandidate;
+                  setDraftDeleteCandidate(null);
+                  await deleteInvoiceDraft(id);
+                  const updated = await getAllInvoiceDrafts();
+                  setInvoiceDrafts(updated);
+                  showToast('Draft invoice dihapus');
+                }}
+                className="flex-1 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-bold text-white shadow-xs"
+              >
+                Hapus Draft
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

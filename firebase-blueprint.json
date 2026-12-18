@@ -106,14 +106,21 @@
         "invoiceNumber": { "type": "string", "maxLength": 150 },
         "invoiceDate": { "type": "string", "maxLength": 50 },
         "nomorPo": { "type": "string", "maxLength": 150 },
+        "referensiPesanan": { "type": "string", "maxLength": 500 },
         "companyName": { "type": "string", "maxLength": 200 },
         "recipientName": { "type": "string", "maxLength": 200 },
         "address": { "type": "string", "maxLength": 1000 },
+        "subtotalA": { "type": "number" },
+        "subtotalB": { "type": "number" },
         "tradeInActive": { "type": "boolean" },
         "tradeInName": { "type": "string", "maxLength": 200 },
         "tradeInValue": { "type": "number" },
+        "totalTradeIn": { "type": "number" },
         "discountActive": { "type": "boolean" },
+        "discountType": { "type": "string", "enum": ["percent", "nominal"] },
         "discountValue": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "afterDiscount": { "type": "number" },
         "ppnActive": { "type": "boolean" },
         "ppnPercent": { "type": "number" },
         "subtotal": { "type": "number" },
@@ -124,10 +131,23 @@
         "bankAccountNumber": { "type": "string", "maxLength": 100 },
         "signatoryName": { "type": "string", "maxLength": 200 },
         "status": { "type": "string", "enum": ["Lunas", "Belum Lunas", "Draft"] },
+        "draftId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "maxLength": 100 },
         "updatedAt": { "type": "string", "maxLength": 100 }
       },
       "required": ["id", "invoiceNumber", "invoiceDate", "nomorPo", "companyName", "subtotal", "total", "status", "createdAt", "updatedAt"]
+    },
+    "InvoiceDraft": {
+      "title": "InvoiceDraft",
+      "description": "Autosaved unfinished invoice draft entity",
+      "type": "object",
+      "properties": {
+        "draftId": { "type": "string", "maxLength": 128 },
+        "editingInvoiceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["draftId", "createdAt", "updatedAt"]
     },
     "Karyawan": {
       "title": "Karyawan",
@@ -202,6 +222,10 @@
     "/invoices/{invoiceId}": {
       "schema": "Invoice",
       "description": "Invoice documents collection"
+    },
+    "/invoice_drafts/{draftId}": {
+      "schema": "InvoiceDraft",
+      "description": "Autosaved unfinished invoice drafts collection"
     },
     "/karyawan/{karyawanId}": {
       "schema": "Karyawan",

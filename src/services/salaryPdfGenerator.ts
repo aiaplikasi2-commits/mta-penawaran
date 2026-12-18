@@ -100,26 +100,26 @@ export async function generateSlipGajiPDF(
     }
   } catch (e) {
     // Fallback text if logo not loaded
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(13);
     doc.setTextColor(26, 75, 145);
     doc.text('MTA', marginX + 6, startY + 11);
   }
 
   // Text "SLIP GAJI KARYAWAN" directly beneath logo
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.text('SLIP GAJI KARYAWAN', marginX + 6, startY + 22);
 
   // Right Header: CV MULIA TEKHNIK ABADI (Matching MTA logo corporate blue)
   const rightX = marginX + boxWidth / 2 + 5;
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(26, 75, 145); // Corporate royal blue matching MTA logo
   doc.text(settings.companyName || 'CV MULIA TEKHNIK ABADI', rightX, startY + 7);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(55, 55, 55);
   const addressLines = (settings.address || 'Jln. Letda Nasir No. 58 Desa Cikeas Udik\nKec. Gunung Putri - Kab. Bogor Kode Pos 16966').split('\n');
@@ -137,7 +137,7 @@ export async function generateSlipGajiPDF(
   doc.rect(marginX, startY, boxWidth / 2, metaHeight);
   doc.rect(marginX + boxWidth / 2, startY, boxWidth / 2, metaHeight);
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(0, 0, 0);
 
@@ -175,7 +175,7 @@ export async function generateSlipGajiPDF(
   doc.rect(marginX, startY, boxWidth / 2, colHeaderH);
   doc.rect(marginX + boxWidth / 2, startY, boxWidth / 2, colHeaderH);
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(0, 0, 0);
   doc.text('PENDAPATAN', marginX + 4, startY + 5.2);
@@ -209,7 +209,7 @@ export async function generateSlipGajiPDF(
     { label: 'Uang Makan', val: formatRupiah(slip.potonganUangMakan) },
   ];
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8.2);
   doc.setTextColor(0, 0, 0);
 
@@ -243,7 +243,7 @@ export async function generateSlipGajiPDF(
   doc.rect(marginX, startY, boxWidth / 2, subtotalH);
   doc.rect(marginX + boxWidth / 2, startY, boxWidth / 2, subtotalH);
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(0, 0, 0);
   doc.text('TOTAL PENDAPATAN', marginX + 4, startY + 5.5);
@@ -263,7 +263,7 @@ export async function generateSlipGajiPDF(
   // ROW 6: GAJI BERSIH (Highlight Bar - Colon strictly aligned)
   const bersihH = 9.5;
   doc.rect(marginX, startY, boxWidth, bersihH);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(0, 0, 0);
   doc.text('GAJI BERSIH', marginX + 4, startY + 6.5);
@@ -279,7 +279,7 @@ export async function generateSlipGajiPDF(
   doc.rect(marginX, startY, boxWidth / 2, sigH);
   doc.rect(marginX + boxWidth / 2, startY, boxWidth / 2, sigH);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(0, 0, 0);
   doc.text('Di Setuju oleh,', marginX + 4, startY + 6);
@@ -309,21 +309,21 @@ export async function generateSlipGajiPDF(
   const nameY = startY + 34;
   const dotY = startY + 38;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(0, 0, 0);
   doc.text(`( ${settings.signatoryName || 'Muhamad Ridho'} )`, marginX + 4, nameY);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(120, 120, 120);
   doc.text('..................................................................', marginX + 4, dotY);
 
   const empRightX = marginX + boxWidth / 2 + 4;
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(0, 0, 0);
   doc.text(`( ${(slip.nama || 'Karyawan').toUpperCase()} )`, empRightX, nameY);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(120, 120, 120);
   doc.text('..................................................................', empRightX, dotY);
@@ -350,73 +350,76 @@ export async function downloadRekapGajiPDF(
   settings: SalarySettings
 ): Promise<void> {
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
   });
 
-  const marginX = 14;
+  const marginX = 10;
   let startY = 14;
 
   // Title & Header (Matching Logo Corporate Blue)
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
+  doc.setFont('times', 'bold');
+  doc.setFontSize(13);
   doc.setTextColor(26, 75, 145);
-  doc.text(settings.companyName || 'CV MULIA TEKHNIK ABADI', 148.5, startY, { align: 'center' });
+  doc.text(settings.companyName || 'CV MULIA TEKHNIK ABADI', 105, startY, { align: 'center' });
 
   startY += 5;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFont('times', 'normal');
+  doc.setFontSize(8);
   doc.setTextColor(60, 60, 60);
   doc.text(
     'Jln. Letda Nasir No. 58 Desa Cikeas Udik - Kec. Gunung Putri - Kab. Bogor Kode Pos 16966',
-    148.5,
+    105,
     startY,
     { align: 'center' }
   );
 
-  startY += 7;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('REKAPITULASI GAJI KARYAWAN', 148.5, startY, { align: 'center' });
+  startY += 6;
+  doc.setFont('times', 'bold');
+  doc.setFontSize(10.5);
+  doc.text('REKAPITULASI GAJI KARYAWAN', 105, startY, { align: 'center' });
 
   startY += 5;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.text(`Periode: ${periodeFilter}`, 148.5, startY, { align: 'center' });
+  doc.setFont('times', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(`Periode: ${periodeFilter}`, 105, startY, { align: 'center' });
 
-  startY += 8;
+  startY += 7;
 
-  // Table header
+  // Table header (sum = 190 mm for A4 Portrait with 10mm margins)
   const cols = [
-    { title: 'No', width: 12 },
-    { title: 'Slip', width: 18 },
-    { title: 'Nama Karyawan', width: 52 },
-    { title: 'Jabatan', width: 34 },
-    { title: 'Periode', width: 26 },
-    { title: 'Gaji Pokok', width: 32 },
-    { title: 'Pendapatan', width: 32 },
-    { title: 'Potongan', width: 32 },
-    { title: 'Gaji Bersih', width: 32 },
+    { title: 'No', width: 8 },
+    { title: 'Slip', width: 14 },
+    { title: 'Nama Karyawan', width: 34 },
+    { title: 'Jabatan', width: 24 },
+    { title: 'Periode', width: 18 },
+    { title: 'Gaji Pokok', width: 23 },
+    { title: 'Pendapatan', width: 23 },
+    { title: 'Potongan', width: 23 },
+    { title: 'Gaji Bersih', width: 23 },
   ];
 
   const totalTableWidth = cols.reduce((sum, c) => sum + c.width, 0);
 
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.3);
-  doc.rect(marginX, startY, totalTableWidth, 7);
+  const drawRekapTableHeader = (y: number): number => {
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.rect(marginX, y, totalTableWidth, 7);
 
-  let currentX = marginX;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  cols.forEach((col) => {
-    doc.text(col.title, currentX + col.width / 2, startY + 4.8, { align: 'center' });
-    doc.line(currentX, startY, currentX, startY + 7);
-    currentX += col.width;
-  });
-  doc.line(currentX, startY, currentX, startY + 7);
+    let currentX = marginX;
+    doc.setFont('times', 'bold');
+    doc.setFontSize(7.5);
+    cols.forEach((col) => {
+      doc.text(col.title, currentX + col.width / 2, y + 4.7, { align: 'center' });
+      doc.line(currentX, y, currentX, y + 7);
+      currentX += col.width;
+    });
+    doc.line(currentX, y, currentX, y + 7);
+    return y + 7;
+  };
 
-  startY += 7;
+  startY = drawRekapTableHeader(startY);
 
   // Rows
   let totalPokok = 0;
@@ -424,39 +427,60 @@ export async function downloadRekapGajiPDF(
   let totalPotongan = 0;
   let totalBersih = 0;
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  doc.setFont('times', 'normal');
+  doc.setFontSize(7);
 
   slips.forEach((s, idx) => {
     const rowH = 7;
+    if (startY + rowH > 280) {
+      doc.addPage();
+      startY = drawRekapTableHeader(14);
+      doc.setFont('times', 'normal');
+      doc.setFontSize(7);
+    }
+
     doc.rect(marginX, startY, totalTableWidth, rowH);
 
     let cx = marginX;
-    doc.text(String(idx + 1), cx + cols[0].width / 2, startY + 4.8, { align: 'center' });
+    const drawColDivider = (x: number) => {
+      doc.line(x, startY, x, startY + rowH);
+    };
+
+    doc.text(String(idx + 1), cx + cols[0].width / 2, startY + 4.7, { align: 'center' });
     cx += cols[0].width;
+    drawColDivider(cx);
 
-    doc.text(s.nomorSlip || '-', cx + cols[1].width / 2, startY + 4.8, { align: 'center' });
+    doc.text(s.nomorSlip || '-', cx + cols[1].width / 2, startY + 4.7, { align: 'center' });
     cx += cols[1].width;
+    drawColDivider(cx);
 
-    doc.text((s.nama || '').toUpperCase(), cx + 3, startY + 4.8);
+    const namaShort = doc.splitTextToSize((s.nama || '').toUpperCase(), cols[2].width - 3)[0] || '';
+    doc.text(namaShort, cx + 1.5, startY + 4.7);
     cx += cols[2].width;
+    drawColDivider(cx);
 
-    doc.text(s.jabatan || '-', cx + 3, startY + 4.8);
+    const jabShort = doc.splitTextToSize(s.jabatan || '-', cols[3].width - 3)[0] || '-';
+    doc.text(jabShort, cx + 1.5, startY + 4.7);
     cx += cols[3].width;
+    drawColDivider(cx);
 
-    doc.text(s.periodeBulan || '-', cx + cols[4].width / 2, startY + 4.8, { align: 'center' });
+    doc.text(s.periodeBulan || '-', cx + cols[4].width / 2, startY + 4.7, { align: 'center' });
     cx += cols[4].width;
+    drawColDivider(cx);
 
-    doc.text(formatRupiahAlways(s.gajiPokok), cx + cols[5].width - 3, startY + 4.8, { align: 'right' });
+    doc.text(formatRupiahAlways(s.gajiPokok), cx + cols[5].width - 1.5, startY + 4.7, { align: 'right' });
     cx += cols[5].width;
+    drawColDivider(cx);
 
-    doc.text(formatRupiahAlways(s.totalPendapatan), cx + cols[6].width - 3, startY + 4.8, { align: 'right' });
+    doc.text(formatRupiahAlways(s.totalPendapatan), cx + cols[6].width - 1.5, startY + 4.7, { align: 'right' });
     cx += cols[6].width;
+    drawColDivider(cx);
 
-    doc.text(formatRupiahAlways(s.totalPotongan), cx + cols[7].width - 3, startY + 4.8, { align: 'right' });
+    doc.text(formatRupiahAlways(s.totalPotongan), cx + cols[7].width - 1.5, startY + 4.7, { align: 'right' });
     cx += cols[7].width;
+    drawColDivider(cx);
 
-    doc.text(formatRupiahAlways(s.gajiBersih), cx + cols[8].width - 3, startY + 4.8, { align: 'right' });
+    doc.text(formatRupiahAlways(s.gajiBersih), cx + cols[8].width - 1.5, startY + 4.7, { align: 'right' });
 
     totalPokok += s.gajiPokok || 0;
     totalPendapatan += s.totalPendapatan || 0;
@@ -468,19 +492,28 @@ export async function downloadRekapGajiPDF(
 
   // Total Keseluruhan Row
   const footH = 8;
+  if (startY + footH > 282) {
+    doc.addPage();
+    startY = 14;
+  }
   doc.rect(marginX, startY, totalTableWidth, footH);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
+  doc.setFontSize(7);
   const span1 = cols[0].width + cols[1].width + cols[2].width + cols[3].width + cols[4].width;
-  doc.text('TOTAL KESELURUHAN', marginX + span1 / 2, startY + 5.5, { align: 'center' });
+  doc.text('TOTAL KESELURUHAN', marginX + span1 / 2, startY + 5.2, { align: 'center' });
 
   let cx = marginX + span1;
-  doc.text(formatRupiahAlways(totalPokok), cx + cols[5].width - 3, startY + 5.5, { align: 'right' });
+  doc.line(cx, startY, cx, startY + footH);
+  doc.text(formatRupiahAlways(totalPokok), cx + cols[5].width - 1.5, startY + 5.2, { align: 'right' });
   cx += cols[5].width;
-  doc.text(formatRupiahAlways(totalPendapatan), cx + cols[6].width - 3, startY + 5.5, { align: 'right' });
+  doc.line(cx, startY, cx, startY + footH);
+  doc.text(formatRupiahAlways(totalPendapatan), cx + cols[6].width - 1.5, startY + 5.2, { align: 'right' });
   cx += cols[6].width;
-  doc.text(formatRupiahAlways(totalPotongan), cx + cols[7].width - 3, startY + 5.5, { align: 'right' });
+  doc.line(cx, startY, cx, startY + footH);
+  doc.text(formatRupiahAlways(totalPotongan), cx + cols[7].width - 1.5, startY + 5.2, { align: 'right' });
   cx += cols[7].width;
-  doc.text(formatRupiahAlways(totalBersih), cx + cols[8].width - 3, startY + 5.5, { align: 'right' });
+  doc.line(cx, startY, cx, startY + footH);
+  doc.text(formatRupiahAlways(totalBersih), cx + cols[8].width - 1.5, startY + 5.2, { align: 'right' });
 
   const safePeriod = periodeFilter.replace(/\s+/g, '_');
   doc.save(`REKAPITULASI_GAJI_MTA_${safePeriod}_${new Date().toISOString().slice(0, 10)}.pdf`);

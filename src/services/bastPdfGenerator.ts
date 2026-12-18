@@ -72,7 +72,7 @@ export async function generateBastPDF(
       }
     } catch {
       // Fallback text if image fails
-      doc.setFont('helvetica', 'bold');
+      doc.setFont('times', 'bold');
       doc.setFontSize(15);
       doc.setTextColor(26, 75, 145);
       doc.text(settings.companyName || 'CV. MULIA TEKHNIK ABADI', pageWidth / 2, currentY + 6, {
@@ -81,7 +81,7 @@ export async function generateBastPDF(
       currentY += 12;
     }
   } else {
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(15);
     doc.setTextColor(26, 75, 145);
     doc.text(settings.companyName || 'CV. MULIA TEKHNIK ABADI', pageWidth / 2, currentY + 6, {
@@ -104,7 +104,7 @@ export async function generateBastPDF(
   }
 
   // 2. JUDUL DOKUMEN BAST (Underlined & Centered)
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(11.5);
   doc.setTextColor(0, 0, 0);
   const titleText = 'BERITA ACARA SERAH TERIMA';
@@ -117,13 +117,13 @@ export async function generateBastPDF(
   currentY += 5;
 
   // Nomor BAST
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(9.5);
   doc.text(`Nomor : ${bast.nomorBast}`, pageWidth / 2, currentY, { align: 'center' });
   currentY += 7;
 
   // 3. PARAGRAF PEMBUKA (HARI & TANGGAL TERBILANG)
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(0, 0, 0);
 
@@ -134,7 +134,7 @@ export async function generateBastPDF(
   currentY += splitOpening.length * 4.5 + 2;
 
   // 4. PIHAK PERTAMA (Hanya tampilkan bidang yang diisi)
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(9);
   doc.text('Yang disebut Pihak Pertama,', marginLeft, currentY);
   currentY += 4.5;
@@ -176,12 +176,12 @@ export async function generateBastPDF(
     currentY += 1;
   } else {
     for (const r of pihak1Rows) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('times', 'normal');
       doc.text(r.label, marginLeft, currentY);
       doc.text(':', marginLeft + colonOffset, currentY);
 
       if (r.isBold) {
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
       }
 
       if (r.isAddress) {
@@ -192,7 +192,7 @@ export async function generateBastPDF(
         doc.text(r.value, marginLeft + valueOffset, currentY);
         currentY += 4.5;
       }
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('times', 'normal');
     }
     currentY += 1.5;
   }
@@ -204,9 +204,9 @@ export async function generateBastPDF(
   // Nama Pihak Kedua
   doc.text('Nama', marginLeft, currentY);
   doc.text(':', marginLeft + colonOffset, currentY);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.text((bast.pihakKeduaNama || settings.signatoryName || 'MUHAMAD RIDHO').toUpperCase(), marginLeft + valueOffset, currentY);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   currentY += 4.5;
 
   // Alamat Pihak Kedua
@@ -236,7 +236,7 @@ export async function generateBastPDF(
   doc.line(marginLeft + colWNo, currentY, marginLeft + colWNo, currentY + tableHeaderH);
   doc.line(marginLeft + colWNo + colWDesc, currentY, marginLeft + colWNo + colWDesc, currentY + tableHeaderH);
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(8.5);
   doc.text('No', marginLeft + colWNo / 2, currentY + 4.8, { align: 'center' });
   doc.text('Nama Barang / Jasa', marginLeft + colWNo + colWDesc / 2, currentY + 4.8, { align: 'center' });
@@ -246,7 +246,7 @@ export async function generateBastPDF(
   // Rows Table
   const items = bast.items && bast.items.length > 0 ? bast.items : [{ id: '1', name: '-', keterangan: 'Sesuai' }];
   items.forEach((item, idx) => {
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8.5);
     const splitName = doc.splitTextToSize(item.name || '-', colWDesc - 6);
     const rowH = Math.max(7, splitName.length * 4.5 + 2.5);
@@ -262,11 +262,11 @@ export async function generateBastPDF(
     doc.text(splitName, marginLeft + colWNo + 3, currentY + 4.5);
 
     // Keterangan (Italic, matching reference)
-    doc.setFont('helvetica', 'italic');
+    doc.setFont('times', 'italic');
     doc.text(item.keterangan || 'Sesuai', marginLeft + colWNo + colWDesc + colWKeterangan / 2, currentY + 4.8, {
       align: 'center',
     });
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
 
     currentY += rowH;
   });
@@ -293,7 +293,7 @@ export async function generateBastPDF(
   const rightX = marginLeft + contentWidth - 52;
 
   // Tanggal & Judul Pihak
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(9);
   doc.text(`${kotaStr}, ${tglBastStr}`, leftX, currentY);
   currentY += 4.5;
@@ -310,7 +310,7 @@ export async function generateBastPDF(
   const p1Jabatan = (bast.pihakPertamaJabatan || '').trim();
   const p1Perusahaan = (bast.pihakPertamaPerusahaan || '').trim();
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(9.5);
 
   if (p1Nama) {
@@ -325,7 +325,7 @@ export async function generateBastPDF(
   currentY += 4.2;
 
   // Keterangan / Perusahaan / Jabatan Pihak Pertama di bawah tanda tangan
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(50, 50, 50);
 
@@ -367,13 +367,13 @@ export async function downloadRekapBastPDF(
   let startY = 15;
 
   // Header Title
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(13);
   doc.setTextColor(26, 75, 145);
   doc.text(settings.companyName || 'CV. MULIA TEKHNIK ABADI', 105, startY, { align: 'center' });
 
   startY += 5;
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(60, 60, 60);
   doc.text(
@@ -384,7 +384,7 @@ export async function downloadRekapBastPDF(
   );
 
   startY += 6;
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(0, 0, 0);
   doc.text('REKAPITULASI DOKUMEN BAST', 105, startY, { align: 'center' });
@@ -406,7 +406,7 @@ export async function downloadRekapBastPDF(
   doc.rect(marginX, startY, totalTableWidth, 7);
 
   let currentX = marginX;
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(8.5);
   cols.forEach((col) => {
     doc.text(col.title, currentX + col.width / 2, startY + 4.8, { align: 'center' });
@@ -417,7 +417,7 @@ export async function downloadRekapBastPDF(
 
   startY += 7;
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
 
   basts.forEach((b, idx) => {
@@ -431,9 +431,9 @@ export async function downloadRekapBastPDF(
     cx += cols[0].width;
 
     // 2. Nomor BAST
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.text(b.nomorBast || '-', cx + 3, startY + 4.8);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.line(cx, startY, cx, startY + rowH);
     cx += cols[1].width;
 
@@ -448,9 +448,9 @@ export async function downloadRekapBastPDF(
     cx += cols[3].width;
 
     // 5. Nama PT
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.text((b.pihakPertamaPerusahaan || '-').toUpperCase(), cx + 3, startY + 4.8);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.line(cx, startY, cx, startY + rowH);
     cx += cols[4].width;
 

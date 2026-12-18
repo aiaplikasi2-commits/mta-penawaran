@@ -1,19 +1,40 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Times New Roman', 'Tinos', Times, Georgia, serif;
+  --font-serif: 'Times New Roman', 'Tinos', Times, Georgia, serif;
+  --font-mono: 'Times New Roman', 'Tinos', Times, Georgia, serif;
+}
+
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-serif-doc: 'Tinos', 'Times New Roman', Times, Georgia, serif;
+    --font-sans: 'Times New Roman', 'Tinos', Times, Georgia, serif;
+    --font-serif-doc: 'Times New Roman', 'Tinos', Times, Georgia, serif;
+  }
+
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font-family: 'Times New Roman', 'Tinos', Times, Georgia, serif;
   }
 
   body {
-    font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
 }
 
+.font-sans,
+.font-serif,
 .font-document {
-  font-family: 'Tinos', 'Times New Roman', Times, Georgia, serif;
+  font-family: 'Times New Roman', 'Tinos', Times, Georgia, serif;
+}
+
+.font-mono {
+  font-family: 'Times New Roman', 'Tinos', Times, Georgia, serif;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Custom scrollbars for touch/mobile */
