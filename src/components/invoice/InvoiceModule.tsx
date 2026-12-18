@@ -341,6 +341,10 @@ export const InvoiceModule: React.FC<InvoiceModuleProps> = ({
       calc.totalTradeIn > 0
         ? `\nTotal Trade In (${calc.tradeInItems.length} item): *-Rp ${formatNumberIndo(calc.totalTradeIn)}*`
         : '';
+    const dpPart =
+      calc.dpActive && calc.dpAmount > 0
+        ? `\nDown Payment (DP): *-Rp ${formatNumberIndo(calc.dpAmount)}*`
+        : '';
 
     const refLine = resolveReferensiPesanan(inv) || inv.nomorPo || '-';
     const text = `*INVOICE - ${settings.companyName || 'CV. MULIA TEKHNIK ABADI'}*
@@ -350,8 +354,8 @@ Referensi: *${refLine}*
 
 Kepada Yth:
 *${inv.companyName}*
-Subtotal: Rp ${formatNumberIndo(calc.subtotal)}${discountPart}${tradeInPart}
-*${calc.totalTradeIn > 0 ? 'Sisa Pembayaran' : 'Grand Total'}: Rp ${formatNumberIndo(calc.grandTotal)}*
+Subtotal: Rp ${formatNumberIndo(calc.subtotal)}${discountPart}${tradeInPart}${dpPart}
+*${calc.totalTradeIn > 0 || (calc.dpActive && calc.dpAmount > 0) ? 'Sisa Pembayaran' : 'Grand Total'}: Rp ${formatNumberIndo(calc.grandTotal)}*
 ("${calc.terbilang}")
 
 Pembayaran Transfer:

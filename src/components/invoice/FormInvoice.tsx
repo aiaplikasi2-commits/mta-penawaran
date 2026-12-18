@@ -170,6 +170,17 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
     seed ? normalizeTradeInItems(seed) : []
   );
 
+  // Down Payment (DP) State
+  const [dpActive, setDpActive] = useState<boolean>(
+    Boolean(seed?.dpActive && ((seed?.dpValue || 0) > 0 || (seed?.dpAmount || 0) > 0))
+  );
+  const [dpType, setDpType] = useState<InvoiceDiscountType>(
+    seed?.dpType === 'percent' ? 'percent' : 'nominal'
+  );
+  const [dpValue, setDpValue] = useState<number>(
+    sanitizePositiveNumber(seed?.dpValue, seed?.dpType === 'percent')
+  );
+
   // Status
   const [status, setStatus] = useState<'Belum Lunas' | 'Lunas' | 'Draft'>(
     seed?.status || 'Belum Lunas'
@@ -213,12 +224,15 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
         discountActive,
         discountType,
         discountValue,
+        dpActive,
+        dpType,
+        dpValue,
         tradeInItems,
         tradeInActive: tradeInItems.length > 0,
         ppnActive: false,
         ppnPercent: 11,
       }),
-    [items, discountActive, discountType, discountValue, tradeInItems]
+    [items, discountActive, discountType, discountValue, dpActive, dpType, dpValue, tradeInItems]
   );
 
   const itemsA = calc.itemsA;
@@ -262,6 +276,9 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
         discountActive,
         discountType,
         discountValue,
+        dpActive,
+        dpType,
+        dpValue,
         tradeInItems: filteredTradeIns,
         tradeInActive: filteredTradeIns.length > 0,
         ppnActive: false,
@@ -293,6 +310,10 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
         discountValue: finalCalc.discountValue,
         discountAmount: finalCalc.discountAmount,
         afterDiscount: finalCalc.afterDiscount,
+        dpActive: finalCalc.dpActive,
+        dpType: finalCalc.dpType,
+        dpValue: finalCalc.dpValue,
+        dpAmount: finalCalc.dpAmount,
         tradeInActive: finalCalc.tradeInItems.length > 0 && finalCalc.totalTradeIn > 0,
         tradeInName: firstTradeInName,
         tradeInValue: finalCalc.totalTradeIn,
@@ -329,6 +350,9 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
       discountActive,
       discountType,
       discountValue,
+      dpActive,
+      dpType,
+      dpValue,
       invoiceNumber,
       invoiceDate,
       nomorPo,
@@ -424,6 +448,9 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
     discountActive,
     discountType,
     discountValue,
+    dpActive,
+    dpType,
+    dpValue,
     tradeInItems,
     status,
     persistDraftNow,
@@ -1578,6 +1605,111 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
           )}
         </div>
 
+        {/* SECTION 5B: DOWN PAYMENT (DP) */}
+        <div className="bg-white rounded-xl p-3 sm:p-4 shadow-xs border border-slate-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="dpToggle"
+                checked={dpActive}
+                onChange={(e) => {
+                  markModified();
+                  setDpActive(e.target.checked);
+                }}
+                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+              />
+              <label htmlFor="dpToggle" className="font-bold text-slate-800 text-xs cursor-pointer select-none">
+                Terapkan Down Payment (DP)
+              </label>
+            </div>
+
+            {dpActive && calc.dpAmount > 0 && (
+              <span className="text-xs font-bold text-rose-600 font-mono">
+                DP Dibayar: -Rp {formatNumberIndo(calc.dpAmount)}
+              </span>
+            )}
+          </div>
+
+          {dpActive && (
+            <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-200 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Jenis Down Payment (DP)
+                  </label>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-200/80 p-1 rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markModified();
+                        setDpType('percent');
+                        if (dpValue > 100) setDpValue(0);
+                      }}
+                      className={`flex items-center justify-center gap-1 py-1.5 rounded-md font-bold text-xs transition ${
+                        dpType === 'percent'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-700 hover:text-slate-900'
+                      }`}
+                    >
+                      <Percent className="w-3.5 h-3.5" />
+                      <span>Persen (%)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markModified();
+                        setDpType('nominal');
+                      }}
+                      className={`flex items-center justify-center gap-1 py-1.5 rounded-md font-bold text-xs transition ${
+                        dpType === 'nominal'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-700 hover:text-slate-900'
+                      }`}
+                    >
+                      <Banknote className="w-3.5 h-3.5" />
+                      <span>Rupiah (Rp)</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    {dpType === 'percent' ? 'Persentase DP (0 - 100%)' : 'Nominal Down Payment (Rp)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={dpType === 'percent' ? 100 : undefined}
+                    step={dpType === 'percent' ? 'any' : 1}
+                    value={dpValue}
+                    onChange={(e) => {
+                      markModified();
+                      const raw = sanitizePositiveNumber(e.target.value, dpType === 'percent');
+                      setDpValue(dpType === 'percent' ? Math.min(100, raw) : raw);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white font-mono font-bold text-right focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+
+                <div className="bg-white rounded-lg border border-emerald-200 px-3 py-1.5 flex items-center justify-between">
+                  <span className="text-[11px] text-slate-600 font-semibold">Nilai DP:</span>
+                  <span className="font-mono font-extrabold text-rose-600">
+                    -Rp {formatNumberIndo(calc.dpAmount)}
+                  </span>
+                </div>
+              </div>
+
+              {calc.dpExceeded && (
+                <p className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Nilai DP dibatasi agar tidak melebihi total tagihan invoice.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* SECTION 6: RINGKASAN PERHITUNGAN LENGKAP & TERBILANG */}
         <div className="bg-slate-900 text-white rounded-xl p-4 space-y-2 shadow-md">
           {hasBothCategories ? (
@@ -1624,9 +1756,18 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
             </div>
           )}
 
+          {calc.dpActive && calc.dpAmount > 0 && (
+            <div className="flex justify-between items-center text-xs text-emerald-300">
+              <span>
+                Down Payment / DP {calc.dpType === 'percent' ? `(${calc.dpValue}%)` : '(Nominal)'}
+              </span>
+              <span className="font-mono font-bold">-Rp {formatNumberIndo(calc.dpAmount)}</span>
+            </div>
+          )}
+
           <div className="border-t border-slate-600 pt-2.5 flex justify-between items-center">
             <span className="text-xs sm:text-sm uppercase tracking-wider font-extrabold text-sky-400">
-              {calc.totalTradeIn > 0 ? 'SISA PEMBAYARAN' : 'GRAND TOTAL'}
+              {calc.totalTradeIn > 0 || (calc.dpActive && calc.dpAmount > 0) ? 'SISA PEMBAYARAN' : 'GRAND TOTAL'}
             </span>
             <span className="text-lg sm:text-xl font-black font-mono text-white">
               Rp {formatNumberIndo(calc.grandTotal)}

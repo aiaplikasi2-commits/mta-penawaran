@@ -47,6 +47,10 @@ export interface InvoiceData {
   discountValue?: number; // Input value (% or nominal Rp)
   discountAmount?: number; // Calculated nominal Rp deducted
   afterDiscount?: number; // Subtotal - discountAmount
+  dpActive?: boolean;
+  dpType?: InvoiceDiscountType;
+  dpValue?: number; // Input value (% or nominal Rp)
+  dpAmount?: number; // Calculated nominal Rp deducted as Down Payment
   ppnActive: boolean;
   ppnPercent?: number;
   subtotal: number; // subtotalA + subtotalB

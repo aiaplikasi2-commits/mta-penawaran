@@ -600,6 +600,18 @@ export async function generateInvoicePDF(
     });
   }
 
+  if (calc.dpActive && calc.dpAmount > 0) {
+    const dpLabel =
+      calc.dpType === 'percent'
+        ? `Down Payment / DP (${calc.dpValue}%)`
+        : 'Down Payment (DP)';
+    summaryLines.push({
+      label: dpLabel,
+      value: `-Rp ${formatNumberIndo(calc.dpAmount)}`,
+      color: [185, 28, 28],
+    });
+  }
+
   const leftBoxW = 92;
   const rightBoxW = 88;
   const rightBoxX = marginX + contentWidth - rightBoxW;
@@ -691,7 +703,9 @@ export async function generateInvoicePDF(
   doc.setFontSize(8);
   doc.setTextColor(255, 255, 255);
   const grandLabel =
-    calc.totalTradeIn > 0 ? 'SISA PEMBAYARAN' : 'GRAND TOTAL';
+    calc.totalTradeIn > 0 || (calc.dpActive && calc.dpAmount > 0)
+      ? 'SISA PEMBAYARAN'
+      : 'GRAND TOTAL';
   doc.text(grandLabel, rightBoxX + 3, bannerY + 6.4);
 
   doc.setFontSize(10);

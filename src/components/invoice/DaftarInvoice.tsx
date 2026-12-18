@@ -367,6 +367,11 @@ export const DaftarInvoice: React.FC<DaftarInvoiceProps> = ({
                         {invCalc.tradeInItems.length} Trade In
                       </span>
                     )}
+                    {invCalc.dpActive && invCalc.dpAmount > 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        DP
+                      </span>
+                    )}
                     {inv.status === 'Lunas' ? (
                       <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-300">
                         LUNAS

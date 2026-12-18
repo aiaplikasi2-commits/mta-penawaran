@@ -110,8 +110,8 @@ Kepada: ${currentInv.companyName} (${currentInv.recipientName || '-'})
 Alamat: ${currentInv.address || '-'}
 
 ${itemsText}
-${calc.discountActive && calc.discountAmount > 0 ? `Diskon ${calc.discountType === 'percent' ? `(${calc.discountValue}%)` : ''} : -Rp ${formatNumberIndo(calc.discountAmount)}\nTotal Setelah Diskon : Rp ${formatNumberIndo(calc.afterDiscount)}\n` : ''}${calc.tradeInItems.length > 0 ? `\n*Trade In (${calc.tradeInItems.length} barang):*\n${tradeInLines}\nTotal Trade In : -Rp ${formatNumberIndo(calc.totalTradeIn)}\n` : ''}
-*${calc.totalTradeIn > 0 ? 'SISA PEMBAYARAN' : 'GRAND TOTAL'} : Rp ${formatNumberIndo(calc.grandTotal)}*
+${calc.discountActive && calc.discountAmount > 0 ? `Diskon ${calc.discountType === 'percent' ? `(${calc.discountValue}%)` : ''} : -Rp ${formatNumberIndo(calc.discountAmount)}\nTotal Setelah Diskon : Rp ${formatNumberIndo(calc.afterDiscount)}\n` : ''}${calc.tradeInItems.length > 0 ? `\n*Trade In (${calc.tradeInItems.length} barang):*\n${tradeInLines}\nTotal Trade In : -Rp ${formatNumberIndo(calc.totalTradeIn)}\n` : ''}${calc.dpActive && calc.dpAmount > 0 ? `Down Payment (DP) ${calc.dpType === 'percent' ? `(${calc.dpValue}%)` : ''} : -Rp ${formatNumberIndo(calc.dpAmount)}\n` : ''}
+*${calc.totalTradeIn > 0 || (calc.dpActive && calc.dpAmount > 0) ? 'SISA PEMBAYARAN' : 'GRAND TOTAL'} : Rp ${formatNumberIndo(calc.grandTotal)}*
 Terbilang : "${calc.terbilang}"
 
 Pembayaran Transfer:
@@ -140,6 +140,10 @@ No. Rek : ${currentInv.bankAccountNumber || settings.bankAccountNumber || '167-0
       calc.totalTradeIn > 0
         ? `\nTotal Trade In (${calc.tradeInItems.length} item): *-Rp ${formatNumberIndo(calc.totalTradeIn)}*`
         : '';
+    const dpPart =
+      calc.dpActive && calc.dpAmount > 0
+        ? `\nDown Payment (DP): *-Rp ${formatNumberIndo(calc.dpAmount)}*`
+        : '';
 
     const text = `*INVOICE - ${settings.companyName || 'CV. MULIA TEKHNIK ABADI'}*
 No: *${currentInv.invoiceNumber}*
@@ -148,8 +152,8 @@ Referensi: *${refLine}*
 
 Kepada Yth:
 *${currentInv.companyName}*
-Subtotal: Rp ${formatNumberIndo(calc.subtotal)}${discountPart}${tradeInPart}
-*${calc.totalTradeIn > 0 ? 'Sisa Pembayaran' : 'Grand Total'}: Rp ${formatNumberIndo(calc.grandTotal)}*
+Subtotal: Rp ${formatNumberIndo(calc.subtotal)}${discountPart}${tradeInPart}${dpPart}
+*${calc.totalTradeIn > 0 || (calc.dpActive && calc.dpAmount > 0) ? 'Sisa Pembayaran' : 'Grand Total'}: Rp ${formatNumberIndo(calc.grandTotal)}*
 ("${calc.terbilang}")
 
 Pembayaran Transfer:
@@ -588,12 +592,23 @@ A/N ${currentInv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHN
                       <span className="font-mono">-Rp {formatNumberIndo(calc.totalTradeIn)}</span>
                     </div>
                   )}
+
+                  {calc.dpActive && calc.dpAmount > 0 && (
+                    <div className="flex justify-between font-semibold text-rose-700">
+                      <span>
+                        Down Payment / DP {calc.dpType === 'percent' ? `(${calc.dpValue}%)` : ''}
+                      </span>
+                      <span className="font-mono">-Rp {formatNumberIndo(calc.dpAmount)}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* GRAND TOTAL / SISA PEMBAYARAN BANNER */}
                 <div className="bg-black text-white p-3 flex justify-between items-center font-bold">
                   <span className="text-xs uppercase tracking-wide">
-                    {calc.totalTradeIn > 0 ? 'SISA PEMBAYARAN' : 'GRAND TOTAL'}
+                    {calc.totalTradeIn > 0 || (calc.dpActive && calc.dpAmount > 0)
+                      ? 'SISA PEMBAYARAN'
+                      : 'GRAND TOTAL'}
                   </span>
                   <span className="text-base font-extrabold font-mono">
                     Rp {formatNumberIndo(calc.grandTotal)}

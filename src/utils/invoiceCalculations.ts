@@ -148,6 +148,12 @@ export interface CalculatedInvoiceTotals {
   ppnAmount: number;
   tradeInItems: InvoiceTradeInItem[];
   totalTradeIn: number;
+  totalBeforeDp: number;
+  dpActive: boolean;
+  dpType: InvoiceDiscountType;
+  dpValue: number;
+  dpAmount: number;
+  dpExceeded: boolean;
   grandTotal: number;
   terbilang: string;
   emptyItemWithPriceCount: number;
@@ -215,7 +221,38 @@ export function calculateInvoiceTotals(invoice: Partial<InvoiceData>): Calculate
     0
   );
 
-  const grandTotal = Math.max(0, afterDiscount + ppnAmount - totalTradeIn);
+  const totalBeforeDp = Math.max(0, afterDiscount + ppnAmount - totalTradeIn);
+
+  const dpActive = Boolean(invoice.dpActive);
+  const dpType: InvoiceDiscountType =
+    invoice.dpType === 'percent' ? 'percent' : 'nominal';
+  const rawDpVal = sanitizePositiveNumber(invoice.dpValue, dpType === 'percent');
+
+  let dpValue = rawDpVal;
+  let dpAmount = 0;
+  let dpExceeded = false;
+
+  if (dpActive) {
+    if (dpType === 'percent') {
+      if (rawDpVal > 100) {
+        dpExceeded = true;
+        dpValue = 100;
+      }
+      dpAmount = Math.round((totalBeforeDp * dpValue) / 100);
+    } else {
+      if (rawDpVal > totalBeforeDp && totalBeforeDp > 0) {
+        dpExceeded = true;
+      }
+      dpValue = Math.round(rawDpVal);
+      dpAmount = Math.min(totalBeforeDp, dpValue);
+    }
+  } else {
+    dpValue = rawDpVal;
+    dpAmount = 0;
+  }
+
+  dpAmount = Math.min(totalBeforeDp, Math.max(0, dpAmount));
+  const grandTotal = Math.max(0, totalBeforeDp - dpAmount);
   const terbilang = angkaKeTerbilang(grandTotal);
 
   return {
@@ -238,6 +275,12 @@ export function calculateInvoiceTotals(invoice: Partial<InvoiceData>): Calculate
     ppnAmount,
     tradeInItems,
     totalTradeIn,
+    totalBeforeDp,
+    dpActive,
+    dpType,
+    dpValue,
+    dpAmount,
+    dpExceeded,
     grandTotal,
     terbilang,
     emptyItemWithPriceCount,
@@ -280,6 +323,10 @@ export function normalizeInvoiceData(
     discountValue: calc.discountValue,
     discountAmount: calc.discountAmount,
     afterDiscount: calc.afterDiscount,
+    dpActive: calc.dpActive,
+    dpType: calc.dpType,
+    dpValue: calc.dpValue,
+    dpAmount: calc.dpAmount,
     tradeInActive: finalTradeIns.length > 0 && calc.totalTradeIn > 0,
     tradeInName: firstTradeInName,
     tradeInValue: calc.totalTradeIn,
@@ -324,5 +371,6 @@ export function hasMeaningfulInvoiceDraftContent(data?: Partial<InvoiceData> | n
     return true;
   }
   if (data.discountActive && (Number(data.discountValue) || 0) > 0) return true;
+  if (data.dpActive && (Number(data.dpValue) || 0) > 0) return true;
   return false;
 }
