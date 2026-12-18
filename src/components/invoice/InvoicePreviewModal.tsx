@@ -13,6 +13,7 @@ import type { CompanySettings } from '../../types/index.ts';
 import { formatInvoiceDate, downloadInvoicePDF } from '../../services/invoicePdfGenerator.ts';
 import { formatNumberIndo } from '../../services/pdfGenerator.ts';
 import { calculateInvoiceTotals, resolveReferensiPesanan } from '../../utils/invoiceCalculations.ts';
+import { formatSentenceCase } from '../../utils/textFormat.ts';
 
 interface InvoicePreviewModalProps {
   isOpen: boolean;
@@ -71,25 +72,25 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
     const linesA = calc.validItemsA
       .map(
         (it, idx) =>
-          `  ${idx + 1}. ${it.description} | ${it.qty} ${it.satuan} x Rp ${formatNumberIndo(it.price)} = Rp ${formatNumberIndo(it.total)}`
+          `  ${idx + 1}. ${formatSentenceCase(it.description)} | ${it.qty} ${formatSentenceCase(it.satuan || 'Unit')} x Rp ${formatNumberIndo(it.price)} = Rp ${formatNumberIndo(it.total)}`
       )
       .join('\n');
     const linesB = calc.validItemsB
       .map(
         (it, idx) =>
-          `  ${idx + 1}. ${it.description} | ${it.qty} ${it.satuan} x Rp ${formatNumberIndo(it.price)} = Rp ${formatNumberIndo(it.total)}`
+          `  ${idx + 1}. ${formatSentenceCase(it.description)} | ${it.qty} ${formatSentenceCase(it.satuan || 'Unit')} x Rp ${formatNumberIndo(it.price)} = Rp ${formatNumberIndo(it.total)}`
       )
       .join('\n');
     const singleLines = singleCategoryItems
       .map(
         (it, idx) =>
-          `${idx + 1}. ${it.description} | ${it.qty} ${it.satuan} x Rp ${formatNumberIndo(it.price)} = Rp ${formatNumberIndo(it.total)}`
+          `${idx + 1}. ${formatSentenceCase(it.description)} | ${it.qty} ${formatSentenceCase(it.satuan || 'Unit')} x Rp ${formatNumberIndo(it.price)} = Rp ${formatNumberIndo(it.total)}`
       )
       .join('\n');
     const tradeInLines = calc.tradeInItems
       .map(
         (ti, idx) =>
-          `  ${idx + 1}. ${ti.name || '-'} | ${ti.qty ?? 1} ${ti.satuan || 'unit'} x Rp ${formatNumberIndo(ti.price ?? ti.value)} = -Rp ${formatNumberIndo(ti.value)}`
+          `  ${idx + 1}. ${formatSentenceCase(ti.name || '-')} | ${ti.qty ?? 1} ${formatSentenceCase(ti.satuan || 'Unit')} x Rp ${formatNumberIndo(ti.price ?? ti.value)} = -Rp ${formatNumberIndo(ti.value)}`
       )
       .join('\n');
 
@@ -347,11 +348,11 @@ A/N ${currentInv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHN
                 <thead>
                   <tr className="border-b-2 border-black bg-slate-100 font-bold text-slate-900">
                     <th className="p-2 border-r border-black w-14 text-center">NOMOR</th>
-                    <th className="p-2 border-r border-black text-left">DESKRIPSI</th>
+                    <th className="p-2 border-r border-black text-center">DESKRIPSI</th>
                     <th className="p-2 border-r border-black w-14 text-center">QTY</th>
                     <th className="p-2 border-r border-black w-20 text-center">SATUAN</th>
-                    <th className="p-2 border-r border-black w-32 text-right">HARGA</th>
-                    <th className="p-2 w-32 text-right">TOTAL</th>
+                    <th className="p-2 border-r border-black w-32 text-center">HARGA</th>
+                    <th className="p-2 w-32 text-center">TOTAL</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -368,13 +369,13 @@ A/N ${currentInv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHN
                           {idx + 1}
                         </td>
                         <td className="p-2 border-r border-black align-top font-medium whitespace-pre-line">
-                          {it.description}
+                          {formatSentenceCase(it.description)}
                         </td>
                         <td className="p-2 border-r border-black text-center align-top font-bold">
                           {it.qty}
                         </td>
                         <td className="p-2 border-r border-black text-center align-top">
-                          {it.satuan || 'Unit'}
+                          {formatSentenceCase(it.satuan || 'Unit')}
                         </td>
                         <td className="p-2 border-r border-black text-right align-top font-mono">
                           Rp {formatNumberIndo(it.price)}
@@ -397,13 +398,13 @@ A/N ${currentInv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHN
                             {idx + 1}
                           </td>
                           <td className="p-2 border-r border-black align-top font-medium whitespace-pre-line">
-                            {it.description}
+                            {formatSentenceCase(it.description)}
                           </td>
                           <td className="p-2 border-r border-black text-center align-top font-bold">
                             {it.qty}
                           </td>
                           <td className="p-2 border-r border-black text-center align-top">
-                            {it.satuan || 'Unit'}
+                            {formatSentenceCase(it.satuan || 'Unit')}
                           </td>
                           <td className="p-2 border-r border-black text-right align-top font-mono">
                             Rp {formatNumberIndo(it.price)}
@@ -433,13 +434,13 @@ A/N ${currentInv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHN
                             {idx + 1}
                           </td>
                           <td className="p-2 border-r border-black align-top font-medium whitespace-pre-line">
-                            {it.description}
+                            {formatSentenceCase(it.description)}
                           </td>
                           <td className="p-2 border-r border-black text-center align-top font-bold">
                             {it.qty}
                           </td>
                           <td className="p-2 border-r border-black text-center align-top">
-                            {it.satuan || 'Unit'}
+                            {formatSentenceCase(it.satuan || 'Unit')}
                           </td>
                           <td className="p-2 border-r border-black text-right align-top font-mono">
                             Rp {formatNumberIndo(it.price)}
@@ -474,11 +475,11 @@ A/N ${currentInv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHN
                     <thead>
                       <tr className="bg-rose-50 border-b border-black font-bold text-rose-950">
                         <th className="p-2 border-r border-black w-14 text-center">NO</th>
-                        <th className="p-2 border-r border-black text-left">DESKRIPSI</th>
+                        <th className="p-2 border-r border-black text-center">DESKRIPSI</th>
                         <th className="p-2 border-r border-black w-14 text-center">QTY</th>
                         <th className="p-2 border-r border-black w-20 text-center">SATUAN</th>
-                        <th className="p-2 border-r border-black w-32 text-right">HARGA</th>
-                        <th className="p-2 w-32 text-right">TOTAL</th>
+                        <th className="p-2 border-r border-black w-32 text-center">HARGA</th>
+                        <th className="p-2 w-32 text-center">TOTAL</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -486,13 +487,13 @@ A/N ${currentInv.bankAccountName || settings.bankAccountName || 'CV. MULIA TEKHN
                         <tr key={ti.id || idx} className="border-b border-black">
                           <td className="p-2 border-r border-black text-center font-bold">{idx + 1}</td>
                           <td className="p-2 border-r border-black font-medium whitespace-pre-line">
-                            {ti.name || '-'}
+                            {formatSentenceCase(ti.name || '-')}
                           </td>
                           <td className="p-2 border-r border-black text-center font-bold">
                             {ti.qty ?? 1}
                           </td>
                           <td className="p-2 border-r border-black text-center">
-                            {ti.satuan || 'unit'}
+                            {formatSentenceCase(ti.satuan || 'Unit')}
                           </td>
                           <td className="p-2 border-r border-black text-right font-mono">
                             Rp {formatNumberIndo(ti.price ?? ti.value ?? 0)}

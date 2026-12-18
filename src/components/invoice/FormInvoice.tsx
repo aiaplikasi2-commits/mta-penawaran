@@ -44,6 +44,7 @@ import {
   sanitizePositiveNumber,
   hasMeaningfulInvoiceDraftContent,
 } from '../../utils/invoiceCalculations.ts';
+import { formatSentenceCase } from '../../utils/textFormat.ts';
 
 type DraftSaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 
@@ -617,6 +618,8 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
     const price = sanitizePositiveNumber(editingModalItem.price, false);
     const cleaned: InvoiceItem = {
       ...editingModalItem,
+      description: formatSentenceCase(editingModalItem.description),
+      satuan: formatSentenceCase(editingModalItem.satuan || 'Unit') || 'Unit',
       qty,
       price,
       total: Math.round(qty * price),
@@ -845,6 +848,9 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
             rows={2}
             value={item.description}
             onChange={(e) => handleItemChange(item.id, 'description', e.target.value)}
+            onBlur={(e) =>
+              handleItemChange(item.id, 'description', formatSentenceCase(e.target.value))
+            }
             placeholder={
               categoryHint === 'A'
                 ? 'Nama barang / material (Contoh: AC Split Daikin 1 PK)'
@@ -868,6 +874,9 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
             type="text"
             value={item.satuan}
             onChange={(e) => handleItemChange(item.id, 'satuan', e.target.value)}
+            onBlur={(e) =>
+              handleItemChange(item.id, 'satuan', formatSentenceCase(e.target.value || 'Unit'))
+            }
             placeholder="Unit"
             className="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-center focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
@@ -1313,13 +1322,13 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
           <div className="overflow-x-auto border-2 border-slate-300 rounded-xl">
             <table className="w-full min-w-[760px] border-collapse text-xs">
               <thead>
-                <tr className="bg-[#0b223d] text-white font-bold text-left">
+                <tr className="bg-[#0b223d] text-white font-bold">
                   <th className="p-2.5 border-r border-slate-700 w-14 text-center">NOMOR</th>
-                  <th className="p-2.5 border-r border-slate-700">DESKRIPSI</th>
+                  <th className="p-2.5 border-r border-slate-700 text-center">DESKRIPSI</th>
                   <th className="p-2.5 border-r border-slate-700 w-20 text-center">QTY</th>
                   <th className="p-2.5 border-r border-slate-700 w-24 text-center">SATUAN</th>
-                  <th className="p-2.5 border-r border-slate-700 w-32 text-right">HARGA</th>
-                  <th className="p-2.5 border-r border-slate-700 w-32 text-right">TOTAL</th>
+                  <th className="p-2.5 border-r border-slate-700 w-32 text-center">HARGA</th>
+                  <th className="p-2.5 border-r border-slate-700 w-32 text-center">TOTAL</th>
                   <th className="p-2.5 w-20 text-center">AKSI</th>
                 </tr>
               </thead>
@@ -1520,13 +1529,13 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
             <div className="overflow-x-auto border-2 border-rose-200 rounded-xl">
               <table className="w-full min-w-[740px] border-collapse text-xs">
                 <thead>
-                  <tr className="bg-rose-700 text-white font-bold text-left">
+                  <tr className="bg-rose-700 text-white font-bold">
                     <th className="p-2.5 border-r border-rose-600 w-14 text-center">NO</th>
-                    <th className="p-2.5 border-r border-rose-600">DESKRIPSI</th>
+                    <th className="p-2.5 border-r border-rose-600 text-center">DESKRIPSI</th>
                     <th className="p-2.5 border-r border-rose-600 w-20 text-center">QTY</th>
                     <th className="p-2.5 border-r border-rose-600 w-24 text-center">SATUAN</th>
-                    <th className="p-2.5 border-r border-rose-600 w-32 text-right">HARGA</th>
-                    <th className="p-2.5 border-r border-rose-600 w-32 text-right">TOTAL</th>
+                    <th className="p-2.5 border-r border-rose-600 w-32 text-center">HARGA</th>
+                    <th className="p-2.5 border-r border-rose-600 w-32 text-center">TOTAL</th>
                     <th className="p-2.5 w-16 text-center">AKSI</th>
                   </tr>
                 </thead>
@@ -1541,6 +1550,9 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
                           rows={2}
                           value={ti.name}
                           onChange={(e) => handleTradeInChange(ti.id, 'name', e.target.value)}
+                          onBlur={(e) =>
+                            handleTradeInChange(ti.id, 'name', formatSentenceCase(e.target.value))
+                          }
                           placeholder="Deskripsi barang Trade In (Contoh: AC Split 1 PK Bekas)"
                           className="w-full px-2 py-1.5 rounded-lg border border-rose-300 bg-white font-medium text-xs focus:outline-none focus:ring-2 focus:ring-rose-500 resize-y min-h-[38px]"
                         />
@@ -1558,9 +1570,16 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
                       <td className="p-1.5 border-r border-rose-200 align-top w-24">
                         <input
                           type="text"
-                          value={ti.satuan ?? 'unit'}
+                          value={ti.satuan ?? 'Unit'}
                           onChange={(e) => handleTradeInChange(ti.id, 'satuan', e.target.value)}
-                          placeholder="unit"
+                          onBlur={(e) =>
+                            handleTradeInChange(
+                              ti.id,
+                              'satuan',
+                              formatSentenceCase(e.target.value || 'Unit')
+                            )
+                          }
+                          placeholder="Unit"
                           className="w-full px-1.5 py-1.5 rounded-lg border border-rose-300 bg-white text-center focus:outline-none focus:ring-2 focus:ring-rose-500"
                         />
                       </td>
@@ -1873,6 +1892,12 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
                   onChange={(e) =>
                     setEditingModalItem({ ...editingModalItem, description: e.target.value })
                   }
+                  onBlur={(e) =>
+                    setEditingModalItem({
+                      ...editingModalItem,
+                      description: formatSentenceCase(e.target.value),
+                    })
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
@@ -1900,6 +1925,12 @@ export const FormInvoice: React.FC<FormInvoiceProps> = ({
                     value={editingModalItem.satuan}
                     onChange={(e) =>
                       setEditingModalItem({ ...editingModalItem, satuan: e.target.value })
+                    }
+                    onBlur={(e) =>
+                      setEditingModalItem({
+                        ...editingModalItem,
+                        satuan: formatSentenceCase(e.target.value || 'Unit'),
+                      })
                     }
                     className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-center"
                   />

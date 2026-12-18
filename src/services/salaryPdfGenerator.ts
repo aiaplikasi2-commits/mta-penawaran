@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { SlipGaji, SalarySettings } from '../types/salary.ts';
+import { formatSentenceCase } from '../utils/textFormat.ts';
 
 export function formatRupiah(val: number): string {
   if (val === undefined || val === null || val === 0) return '-';
@@ -454,17 +455,20 @@ export async function downloadRekapGajiPDF(
     cx += cols[1].width;
     drawColDivider(cx);
 
-    const namaShort = doc.splitTextToSize((s.nama || '').toUpperCase(), cols[2].width - 3)[0] || '';
+    const namaShort = doc.splitTextToSize(formatSentenceCase(s.nama || ''), cols[2].width - 3)[0] || '';
     doc.text(namaShort, cx + 1.5, startY + 4.7);
     cx += cols[2].width;
     drawColDivider(cx);
 
-    const jabShort = doc.splitTextToSize(s.jabatan || '-', cols[3].width - 3)[0] || '-';
+    const jabShort =
+      doc.splitTextToSize(formatSentenceCase(s.jabatan || '-'), cols[3].width - 3)[0] || '-';
     doc.text(jabShort, cx + 1.5, startY + 4.7);
     cx += cols[3].width;
     drawColDivider(cx);
 
-    doc.text(s.periodeBulan || '-', cx + cols[4].width / 2, startY + 4.7, { align: 'center' });
+    doc.text(formatSentenceCase(s.periodeBulan || '-'), cx + cols[4].width / 2, startY + 4.7, {
+      align: 'center',
+    });
     cx += cols[4].width;
     drawColDivider(cx);
 

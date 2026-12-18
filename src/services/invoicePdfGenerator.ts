@@ -3,6 +3,7 @@ import type { InvoiceData, InvoiceItem } from '../types/invoice.ts';
 import type { CompanySettings } from '../types/index.ts';
 import { formatNumberIndo } from './pdfGenerator.ts';
 import { calculateInvoiceTotals, resolveReferensiPesanan } from '../utils/invoiceCalculations.ts';
+import { formatSentenceCase } from '../utils/textFormat.ts';
 
 // Format Indonesian Date (e.g. 3 November 2026)
 export function formatInvoiceDate(isoDateStr: string): string {
@@ -122,13 +123,7 @@ export async function generateInvoicePDF(
       if (idx > 0) {
         doc.line(cx, y, cx, y + headerH);
       }
-      const textX =
-        col.align === 'center'
-          ? cx + col.w / 2
-          : col.align === 'right'
-          ? cx + col.w - 2.5
-          : cx + 2.5;
-      doc.text(col.title, textX, y + 5.7, { align: col.align });
+      doc.text(col.title, cx + col.w / 2, y + 5.7, { align: 'center' });
       cx += col.w;
     });
 
@@ -304,7 +299,8 @@ export async function generateInvoicePDF(
     if (rows.length === 0) return;
 
     if (categoryMarker) {
-      const firstRowLines = doc.splitTextToSize(rows[0].description || '-', colDescW - 5);
+      const firstDesc = formatSentenceCase(rows[0].description || '-');
+      const firstRowLines = doc.splitTextToSize(firstDesc, colDescW - 5);
       const firstRowH = Math.max(7.5, firstRowLines.length * 4.0 + 3.0);
       if (currentY + 7.5 + firstRowH > maxContentY) {
         doc.addPage();
@@ -315,7 +311,8 @@ export async function generateInvoicePDF(
     }
 
     rows.forEach((it, idx) => {
-      const descLines = doc.splitTextToSize(it.description || '-', colDescW - 5);
+      const descText = formatSentenceCase(it.description || '-');
+      const descLines = doc.splitTextToSize(descText, colDescW - 5);
       const rowH = Math.max(7.5, descLines.length * 4.0 + 3.0);
 
       if (currentY + rowH > maxContentY) {
@@ -355,7 +352,7 @@ export async function generateInvoicePDF(
 
       // Satuan
       doc.setFont('times', 'normal');
-      doc.text(it.satuan || 'Unit', rx + colSatuanW / 2, currentY + 4.8, { align: 'center' });
+      doc.text(formatSentenceCase(it.satuan || 'Unit'), rx + colSatuanW / 2, currentY + 4.8, { align: 'center' });
       rx += colSatuanW;
       doc.line(rx, currentY, rx, currentY + rowH);
 
@@ -458,13 +455,7 @@ export async function generateInvoicePDF(
       let cx = marginX;
       tiCols.forEach((col, i) => {
         if (i > 0) doc.line(cx, ty, cx, ty + h);
-        const tx =
-          col.align === 'center'
-            ? cx + col.w / 2
-            : col.align === 'right'
-            ? cx + col.w - 3
-            : cx + 3;
-        doc.text(col.title, tx, ty + 5, { align: col.align });
+        doc.text(col.title, cx + col.w / 2, ty + 5, { align: 'center' });
         cx += col.w;
       });
       return ty + h;
@@ -478,7 +469,8 @@ export async function generateInvoicePDF(
     currentY = drawTradeInHeader(currentY);
 
     calc.tradeInItems.forEach((ti, idx) => {
-      const descLines = doc.splitTextToSize(ti.name || '-', tiCols[1].w - 5);
+      const tiDesc = formatSentenceCase(ti.name || '-');
+      const descLines = doc.splitTextToSize(tiDesc, tiCols[1].w - 5);
       const rowH = Math.max(7.5, descLines.length * 4.0 + 3.0);
 
       if (currentY + rowH > maxContentY) {
@@ -497,7 +489,7 @@ export async function generateInvoicePDF(
 
       let cx = marginX;
       const qtyVal = ti.qty ?? 1;
-      const satuanVal = ti.satuan || 'unit';
+      const satuanVal = formatSentenceCase(ti.satuan || 'Unit');
       const priceVal = ti.price ?? ti.value ?? 0;
       const totalVal = ti.value || Math.round(qtyVal * priceVal);
 

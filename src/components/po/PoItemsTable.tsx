@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Trash2, Package } from 'lucide-react';
 import type { PoItem } from '../../types/po.ts';
+import { formatSentenceCase } from '../../utils/textFormat.ts';
 
 interface PoItemsTableProps {
   items: PoItem[];
@@ -108,13 +109,13 @@ export const PoItemsTable: React.FC<PoItemsTableProps> = ({
             <thead>
               <tr className="bg-white text-slate-950 font-bold">
                 <th className="border border-slate-900 py-2.5 px-2 text-center w-11">No.</th>
-                <th className="border border-slate-900 py-2.5 px-3 text-left min-w-[230px]">
+                <th className="border border-slate-900 py-2.5 px-3 text-center min-w-[230px]">
                   Uraian Pekerjaan / Keterangan
                 </th>
                 <th className="border border-slate-900 py-2.5 px-2 text-center w-16">Qty</th>
                 <th className="border border-slate-900 py-2.5 px-2 text-center w-24">Satuan</th>
-                <th className="border border-slate-900 py-2.5 px-3 text-right w-32">Harga Satuan</th>
-                <th className="border border-slate-900 py-2.5 px-3 text-right w-36">Jumlah (Rp)</th>
+                <th className="border border-slate-900 py-2.5 px-3 text-center w-32">Harga Satuan</th>
+                <th className="border border-slate-900 py-2.5 px-3 text-center w-36">Jumlah (Rp)</th>
               </tr>
             </thead>
             <tbody>
@@ -133,6 +134,9 @@ export const PoItemsTable: React.FC<PoItemsTableProps> = ({
                         type="text"
                         value={getDisplayDescription(item)}
                         onChange={(e) => handleItemChange(index, 'itemName', e.target.value)}
+                        onBlur={(e) =>
+                          handleItemChange(index, 'itemName', formatSentenceCase(e.target.value))
+                        }
                         placeholder="Uraian pekerjaan atau barang..."
                         className="w-full px-1.5 py-1 bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-blue-500 rounded text-xs md:text-sm font-normal text-slate-900 focus:outline-none"
                       />
@@ -157,9 +161,12 @@ export const PoItemsTable: React.FC<PoItemsTableProps> = ({
                       <input
                         type="text"
                         list={`satuan-list-${index}`}
-                        value={item.satuan || 'unit'}
+                        value={item.satuan || 'Unit'}
                         onChange={(e) => handleItemChange(index, 'satuan', e.target.value)}
-                        placeholder="unit"
+                        onBlur={(e) =>
+                          handleItemChange(index, 'satuan', formatSentenceCase(e.target.value || 'Unit'))
+                        }
+                        placeholder="Unit"
                         className="w-full px-1 py-1 text-center bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-blue-500 rounded text-xs md:text-sm font-normal text-slate-900 focus:outline-none"
                       />
                       <datalist id={`satuan-list-${index}`}>

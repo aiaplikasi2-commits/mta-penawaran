@@ -17,6 +17,7 @@ import {
 import type { PurchaseOrderData, PoItem } from '../../types/po.ts';
 import { PoItemsTable } from './PoItemsTable.tsx';
 import { checkDuplicatePo } from '../../services/poDb.ts';
+import { formatSentenceCase } from '../../utils/textFormat.ts';
 
 interface PoVerificationFormProps {
   initialData: PurchaseOrderData;
@@ -147,6 +148,22 @@ export const PoVerificationForm: React.FC<PoVerificationFormProps> = ({
     }));
   };
 
+  const getNormalizedPoItems = (): PoItem[] =>
+    (formData.items || []).map((it) => {
+      const name = (it.itemName || '').trim();
+      const spec = (it.itemSpec || '').trim();
+      const merged =
+        spec && name && !name.toLowerCase().includes(spec.toLowerCase())
+          ? `${name} ${spec}`
+          : name || spec;
+      return {
+        ...it,
+        itemName: formatSentenceCase(merged),
+        itemSpec: '',
+        satuan: formatSentenceCase(it.satuan || 'Unit') || 'Unit',
+      };
+    });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.nomorPo.trim()) {
@@ -165,12 +182,16 @@ export const PoVerificationForm: React.FC<PoVerificationFormProps> = ({
       if (!confirmSave) return;
     }
 
+    const normalizedData: PurchaseOrderData = {
+      ...formData,
+      items: getNormalizedPoItems(),
+      updatedAt: new Date().toISOString(),
+    };
+    setFormData(normalizedData);
+
     setIsSaving(true);
     try {
-      await onSave({
-        ...formData,
-        updatedAt: new Date().toISOString(),
-      });
+      await onSave(normalizedData);
     } catch (err: any) {
       alert(`Gagal menyimpan PO: ${err.message || 'Terjadi kesalahan sistem'}`);
     } finally {
@@ -190,8 +211,10 @@ export const PoVerificationForm: React.FC<PoVerificationFormProps> = ({
 
     const updatedPo: PurchaseOrderData = {
       ...formData,
+      items: getNormalizedPoItems(),
       updatedAt: new Date().toISOString(),
     };
+    setFormData(updatedPo);
 
     setIsSaving(true);
     try {

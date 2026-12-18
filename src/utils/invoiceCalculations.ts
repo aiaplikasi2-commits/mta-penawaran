@@ -5,6 +5,7 @@ import type {
   InvoiceItemCategory,
   InvoiceTradeInItem,
 } from '../types/invoice.ts';
+import { formatSentenceCase } from './textFormat.ts';
 
 /**
  * Indonesian Numbers to Words (Terbilang)
@@ -69,12 +70,15 @@ export function sanitizeCategory(cat?: string): InvoiceItemCategory {
 export function normalizeInvoiceItem(item: Partial<InvoiceItem>, fallbackIdPrefix = 'item'): InvoiceItem {
   const qty = sanitizePositiveNumber(item.qty, true);
   const price = sanitizePositiveNumber(item.price, false);
+  const rawDesc = typeof item.description === 'string' ? item.description : '';
+  const rawSatuan =
+    typeof item.satuan === 'string' && item.satuan.length > 0 ? item.satuan : 'Unit';
   return {
     id: item.id || `${fallbackIdPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     category: sanitizeCategory(item.category),
-    description: typeof item.description === 'string' ? item.description : '',
+    description: formatSentenceCase(rawDesc),
     qty,
-    satuan: typeof item.satuan === 'string' && item.satuan.length > 0 ? item.satuan : 'unit',
+    satuan: formatSentenceCase(rawSatuan) || 'Unit',
     price,
     total: Math.round(qty * price),
   };
@@ -93,7 +97,9 @@ export function normalizeTradeInItems(invoice: Partial<InvoiceData>): InvoiceTra
     return invoice.tradeInItems.map((ti, idx) => {
       const qty = ti.qty !== undefined ? sanitizePositiveNumber(ti.qty, true) : 1;
       const satuan =
-        typeof ti.satuan === 'string' && ti.satuan.length > 0 ? ti.satuan : 'unit';
+        typeof ti.satuan === 'string' && ti.satuan.length > 0
+          ? formatSentenceCase(ti.satuan)
+          : 'Unit';
       const price =
         ti.price !== undefined
           ? sanitizePositiveNumber(ti.price, false)
@@ -101,9 +107,9 @@ export function normalizeTradeInItems(invoice: Partial<InvoiceData>): InvoiceTra
       const total = Math.round(qty * price);
       return {
         id: ti.id || `ti-${Date.now()}-${idx}`,
-        name: typeof ti.name === 'string' ? ti.name : '',
+        name: typeof ti.name === 'string' ? formatSentenceCase(ti.name) : '',
         qty,
-        satuan,
+        satuan: satuan || 'Unit',
         price,
         value: total,
       };
@@ -116,9 +122,9 @@ export function normalizeTradeInItems(invoice: Partial<InvoiceData>): InvoiceTra
     return [
       {
         id: 'legacy-tradein-1',
-        name: (invoice.tradeInName || 'Trade In Barang Bekas').trim(),
+        name: formatSentenceCase((invoice.tradeInName || 'Trade in barang bekas').trim()),
         qty: 1,
-        satuan: 'unit',
+        satuan: 'Unit',
         price: legacyVal,
         value: legacyVal,
       },

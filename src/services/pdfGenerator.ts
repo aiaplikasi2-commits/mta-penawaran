@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { CompanySettings, LetterData } from '../types/index.ts';
+import { formatSentenceCase } from '../utils/textFormat.ts';
 
 // Helper to format currency numbers matching reference (e.g. 9,975,000)
 export function formatNumberIndo(val: number): string {
@@ -270,7 +271,10 @@ export async function generateLetterPDF(
     subtotal += itemTotal;
 
     // Wrap description text
-    const descLines = doc.splitTextToSize(item.description || '-', colWidths.desc - 4);
+    const descLines = doc.splitTextToSize(
+      item.description ? formatSentenceCase(item.description) : '-',
+      colWidths.desc - 4
+    );
     const minRowH = isUltraCompact ? 4.8 : (isCompact ? 5.2 : 5.8);
     const lineStep = isUltraCompact ? 3.3 : (isCompact ? 3.6 : 4.0);
     const rowHeight = Math.max(minRowH, descLines.length * lineStep + (isUltraCompact ? 1.2 : 1.8));
@@ -301,7 +305,7 @@ export async function generateLetterPDF(
     // Qty
     doc.text(String(item.qty || 0), colPositions.qty + colWidths.qty / 2, textBaseY, { align: 'center' });
     // Satuan
-    doc.text(item.satuan || 'unit', colPositions.satuan + colWidths.satuan / 2, textBaseY, { align: 'center' });
+    doc.text(formatSentenceCase(item.satuan || 'Unit'), colPositions.satuan + colWidths.satuan / 2, textBaseY, { align: 'center' });
     // Harga
     doc.text(formatNumberIndo(item.price || 0), colPositions.harga + colWidths.harga - 2, textBaseY, { align: 'right' });
     // Total
@@ -369,7 +373,12 @@ export async function generateLetterPDF(
 
   // Trade In if active
   if (letter.tradeInActive && tradeInNominal > 0) {
-    drawSummaryRow(`Trade In (${letter.tradeIn.name || 'Barang Bekas'})`, `-${formatNumberIndo(tradeInNominal)}`, [240, 244, 248], true);
+    drawSummaryRow(
+      `Trade In (${formatSentenceCase(letter.tradeIn.name || 'Barang bekas')})`,
+      `-${formatNumberIndo(tradeInNominal)}`,
+      [240, 244, 248],
+      true
+    );
   }
 
   // Diskon row (highlighted with soft blue #d7e0ea)

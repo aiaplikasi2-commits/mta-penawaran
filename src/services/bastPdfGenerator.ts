@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import type { BastData } from '../types/bast.ts';
 import type { CompanySettings } from '../types/index.ts';
+import { formatSentenceCase } from '../utils/textFormat.ts';
 
 // Helper to format date into Indonesian: "2 November 2026"
 const BULAN_INDO = [
@@ -260,7 +261,7 @@ export async function generateBastPDF(
   items.forEach((item, idx) => {
     doc.setFont('times', 'normal');
     doc.setFontSize(8.5);
-    const splitName = doc.splitTextToSize(item.name || '-', colWDesc - 6);
+    const splitName = doc.splitTextToSize(formatSentenceCase(item.name || '-'), colWDesc - 6);
     const rowH = Math.max(7, splitName.length * 4.5 + 2.5);
 
     if (currentY + rowH > maxContentY) {
@@ -285,9 +286,14 @@ export async function generateBastPDF(
 
     // Keterangan (Italic, matching reference)
     doc.setFont('times', 'italic');
-    doc.text(item.keterangan || 'Sesuai', marginLeft + colWNo + colWDesc + colWKeterangan / 2, currentY + 4.8, {
-      align: 'center',
-    });
+    doc.text(
+      formatSentenceCase(item.keterangan || 'Sesuai'),
+      marginLeft + colWNo + colWDesc + colWKeterangan / 2,
+      currentY + 4.8,
+      {
+        align: 'center',
+      }
+    );
     doc.setFont('times', 'normal');
 
     currentY += rowH;

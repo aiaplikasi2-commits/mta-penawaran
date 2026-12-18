@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { CompanySettings, LetterData } from '../types/index.ts';
 import { formatNumberIndo, formatIndoDate } from '../services/pdfGenerator.ts';
+import { formatSentenceCase } from '../utils/textFormat.ts';
 import { Smartphone, FileText, ZoomIn, ZoomOut } from 'lucide-react';
 
 interface LetterPreviewProps {
@@ -213,9 +214,13 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({ letter, settings }
                     return (
                       <tr key={it.id || idx} className="border-b border-black">
                         <td className="border border-black py-1 px-1 text-center align-top">{idx + 1}</td>
-                        <td className="border border-black py-1 px-2 text-left align-top">{it.description || '-'}</td>
+                        <td className="border border-black py-1 px-2 text-left align-top">
+                          {it.description ? formatSentenceCase(it.description) : '-'}
+                        </td>
                         <td className="border border-black py-1 px-1 text-center align-top">{it.qty}</td>
-                        <td className="border border-black py-1 px-1 text-center align-top">{it.satuan || 'unit'}</td>
+                        <td className="border border-black py-1 px-1 text-center align-top">
+                          {formatSentenceCase(it.satuan || 'Unit')}
+                        </td>
                         <td className="border border-black py-1 px-2 text-right align-top whitespace-nowrap">
                           {formatNumberIndo(it.price)}
                         </td>
@@ -241,7 +246,7 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({ letter, settings }
                 {letter.tradeInActive && tradeInNominal > 0 && (
                   <tr className="border-t border-black bg-slate-50 font-semibold">
                     <td colSpan={5} className="border border-black py-1 px-2 text-left text-slate-700">
-                      Trade In {letter.tradeIn.name ? `(${letter.tradeIn.name})` : ''}
+                      Trade In {letter.tradeIn.name ? `(${formatSentenceCase(letter.tradeIn.name)})` : ''}
                     </td>
                     <td className="border border-black py-1 px-2 text-right whitespace-nowrap text-red-700">
                       -{formatNumberIndo(tradeInNominal)}

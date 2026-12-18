@@ -31,6 +31,7 @@ import { LetterPreview } from './LetterPreview.tsx';
 import { saveDraftLetter } from '../services/db.ts';
 import { formatLetterNumber, extractSequenceNumber } from '../utils/letterNumber.ts';
 import { saveSessionJson, loadSessionJson, clearSessionKey } from '../utils/pendingSync.ts';
+import { formatSentenceCase } from '../utils/textFormat.ts';
 
 const LETTER_SESSION_KEY = 'MTA_ACTIVE_LETTER_SESSION';
 
@@ -635,6 +636,21 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
   };
 
   // Save Document
+  const getNormalizedFormData = (): LetterData => ({
+    ...formData,
+    items: formData.items.map((it) => ({
+      ...it,
+      description: formatSentenceCase(it.description),
+      satuan: formatSentenceCase(it.satuan || 'Unit') || 'Unit',
+    })),
+    tradeIn: formData.tradeIn
+      ? {
+          ...formData.tradeIn,
+          name: formatSentenceCase(formData.tradeIn.name),
+        }
+      : formData.tradeIn,
+  });
+
   const handleSaveDocument = async () => {
     if (!formData.subject.trim()) {
       onToast('Perihal surat wajib diisi');
@@ -644,10 +660,12 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
       onToast('Tujuan surat (Nama Pelanggan/Perusahaan) wajib diisi');
       return;
     }
+    const normalized = getNormalizedFormData();
+    setFormData(normalized);
     isSavedOrClearedRef.current = true;
     clearSessionKey(LETTER_SESSION_KEY);
-    await onSave(formData);
-    initialSnapshotRef.current = JSON.stringify(formData);
+    await onSave(normalized);
+    initialSnapshotRef.current = JSON.stringify(normalized);
   };
 
   return (
@@ -973,6 +991,9 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
                           type="text"
                           value={item.description}
                           onChange={(e) => handleItemChange(index, 'description', e.target.value)}
+                          onBlur={(e) =>
+                            handleItemChange(index, 'description', formatSentenceCase(e.target.value))
+                          }
                           placeholder="Misal: AC FTKE 50 2pk inverter / Jasa instalasi pipa..."
                           className="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50/50 text-slate-800 font-semibold"
                         />
@@ -1001,7 +1022,14 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
                             type="text"
                             value={item.satuan}
                             onChange={(e) => handleItemChange(index, 'satuan', e.target.value)}
-                            placeholder="unit / meter / lot"
+                            onBlur={(e) =>
+                              handleItemChange(
+                                index,
+                                'satuan',
+                                formatSentenceCase(e.target.value || 'Unit')
+                              )
+                            }
+                            placeholder="Unit / meter / lot"
                             className="w-full px-2.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50/50 text-slate-800 text-center font-medium"
                           />
                         </div>
@@ -1622,7 +1650,7 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
           {/* 2. DOWNLOAD PDF */}
           <button
             type="button"
-            onClick={() => onDownloadPDF(formData)}
+            onClick={() => onDownloadPDF(getNormalizedFormData())}
             className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-white font-bold py-2.5 px-1 rounded-xl border border-slate-600 shadow transition active:scale-95 text-center"
             title="Cetak & Unduh file PDF A4 resmi"
           >
@@ -1633,7 +1661,7 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
           {/* 3. BAGIKAN PDF */}
           <button
             type="button"
-            onClick={() => onSharePDF(formData)}
+            onClick={() => onSharePDF(getNormalizedFormData())}
             className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-bold py-2.5 px-1 rounded-xl shadow transition active:scale-95 text-center"
             title="Pilih mau bagikan ke WhatsApp atau Email dengan file PDF terlampir"
           >
@@ -1644,7 +1672,7 @@ export const FormTambahSurat: React.FC<FormTambahSuratProps> = ({
           {/* 4. PREVIEW PDF */}
           <button
             type="button"
-            onClick={() => onPreviewPDF(formData)}
+            onClick={() => onPreviewPDF(getNormalizedFormData())}
             className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold py-2.5 px-1 rounded-xl shadow transition active:scale-95 text-center"
             title="Tampilkan dokumen sebelum dicetak atau dibagikan"
           >

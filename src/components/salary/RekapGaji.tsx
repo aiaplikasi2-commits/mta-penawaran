@@ -12,6 +12,7 @@ import {
 import type { SlipGaji, SalarySettings } from '../../types/salary.ts';
 import { formatRupiahAlways, downloadRekapGajiPDF } from '../../services/salaryPdfGenerator.ts';
 import { exportRekapGajiToExcel } from '../../services/salaryExcelGenerator.ts';
+import { formatSentenceCase } from '../../utils/textFormat.ts';
 
 interface RekapGajiProps {
   slips: SlipGaji[];
@@ -218,13 +219,13 @@ export const RekapGaji: React.FC<RekapGajiProps> = ({
               <tr className="border-b-2 border-black bg-slate-100/70 font-black text-black">
                 <th className="p-2 border-r border-black text-center w-10">No</th>
                 <th className="p-2 border-r border-black text-center w-14">Slip</th>
-                <th className="p-2 border-r border-black">Nama Karyawan</th>
-                <th className="p-2 border-r border-black">Jabatan</th>
+                <th className="p-2 border-r border-black text-center">Nama Karyawan</th>
+                <th className="p-2 border-r border-black text-center">Jabatan</th>
                 <th className="p-2 border-r border-black text-center">Periode</th>
-                <th className="p-2 border-r border-black text-right">Gaji Pokok</th>
-                <th className="p-2 border-r border-black text-right">Pendapatan</th>
-                <th className="p-2 border-r border-black text-right">Potongan</th>
-                <th className="p-2 border-r border-black text-right">Gaji Bersih</th>
+                <th className="p-2 border-r border-black text-center">Gaji Pokok</th>
+                <th className="p-2 border-r border-black text-center">Pendapatan</th>
+                <th className="p-2 border-r border-black text-center">Potongan</th>
+                <th className="p-2 border-r border-black text-center">Gaji Bersih</th>
                 <th className="p-2 text-center w-16">Aksi</th>
               </tr>
             </thead>
@@ -247,14 +248,14 @@ export const RekapGaji: React.FC<RekapGajiProps> = ({
                     <td className="p-2 border-r border-black text-center font-mono font-bold">
                       {slip.nomorSlip}
                     </td>
-                    <td className="p-2 border-r border-black font-extrabold uppercase">
-                      {slip.nama}
+                    <td className="p-2 border-r border-black font-extrabold">
+                      {formatSentenceCase(slip.nama)}
                     </td>
                     <td className="p-2 border-r border-black text-slate-700">
-                      {slip.jabatan}
+                      {formatSentenceCase(slip.jabatan || '-')}
                     </td>
                     <td className="p-2 border-r border-black text-center">
-                      {slip.periodeBulan}
+                      {formatSentenceCase(slip.periodeBulan || '-')}
                     </td>
                     <td className="p-2 border-r border-black font-mono text-right">
                       {formatRupiahAlways(slip.gajiPokok)}

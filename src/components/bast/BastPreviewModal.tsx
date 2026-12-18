@@ -14,6 +14,7 @@ import type { BastData } from '../../types/bast.ts';
 import type { CompanySettings } from '../../types/index.ts';
 import { formatBastDate, downloadBastPDF } from '../../services/bastPdfGenerator.ts';
 import { saveBast } from '../../services/bastDb.ts';
+import { formatSentenceCase } from '../../utils/textFormat.ts';
 
 interface BastPreviewModalProps {
   isOpen: boolean;
@@ -117,7 +118,7 @@ ${p1Lines.length > 0 ? p1Lines.join('\n') : '- (Tidak diisi)'}
 - Alamat: ${currentBast.pihakKeduaAlamat || settings.address}
 
 Menerangkan bahwa pekerjaan dengan Nomor PO: *${currentBast.nomorPo || '-'}* telah selesai dikerjakan dengan rincian:
-${(currentBast.items || []).map((it, idx) => `${idx + 1}. ${it.name} (${it.keterangan || 'Sesuai'})`).join('\n')}
+${(currentBast.items || []).map((it, idx) => `${idx + 1}. ${formatSentenceCase(it.name)} (${formatSentenceCase(it.keterangan || 'Sesuai')})`).join('\n')}
 
 Telah selesai dikerjakan yang dimulai tanggal ${formatBastDate(currentBast.tanggalMulai)} s/d ${formatBastDate(currentBast.tanggalSelesai)} dalam kondisi baik dan berfungsi.
 ----------------------------------------
@@ -416,8 +417,12 @@ _Dokumen resmi CV. Mulia Tekhnik Abadi._`;
                   {(currentBast.items || []).map((it, idx) => (
                     <tr key={it.id || idx} className="border-b border-black last:border-b-0">
                       <td className="p-2 border-r border-black text-center align-top">{idx + 1}</td>
-                      <td className="p-2 border-r border-black align-top font-medium">{it.name}</td>
-                      <td className="p-2 text-center italic align-top">{it.keterangan || 'Sesuai'}</td>
+                      <td className="p-2 border-r border-black align-top font-medium">
+                        {formatSentenceCase(it.name)}
+                      </td>
+                      <td className="p-2 text-center italic align-top">
+                        {formatSentenceCase(it.keterangan || 'Sesuai')}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

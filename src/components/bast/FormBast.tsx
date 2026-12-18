@@ -20,6 +20,7 @@ import type { CompanySettings, Customer, LetterData } from '../../types/index.ts
 import { generateHariTerbilang, generateNomorBastBaru } from '../../services/bastDb.ts';
 import { getAllPurchaseOrders } from '../../services/poDb.ts';
 import { saveSessionJson, loadSessionJson, clearSessionKey } from '../../utils/pendingSync.ts';
+import { formatSentenceCase } from '../../utils/textFormat.ts';
 
 const BAST_SESSION_KEY = 'MTA_BAST_ACTIVE_SESSION';
 
@@ -324,7 +325,15 @@ export const FormBast: React.FC<FormBastProps> = ({
       pihakPertamaAlamat: pihakPertamaAlamat.trim(),
       pihakKeduaNama: pihakKeduaNama.trim(),
       pihakKeduaAlamat: pihakKeduaAlamat.trim(),
-      items: allowEmptyItems ? items : items.filter((it) => it.name.trim().length > 0),
+      items: allowEmptyItems
+        ? items
+        : items
+            .filter((it) => it.name.trim().length > 0)
+            .map((it) => ({
+              ...it,
+              name: formatSentenceCase(it.name),
+              keterangan: formatSentenceCase(it.keterangan || 'Sesuai') || 'Sesuai',
+            })),
       tanggalMulai,
       tanggalSelesai,
       kota: kota.trim(),
@@ -795,6 +804,7 @@ export const FormBast: React.FC<FormBastProps> = ({
                   required
                   value={item.name}
                   onChange={(e) => handleItemChange(item.id, 'name', e.target.value)}
+                  onBlur={(e) => handleItemChange(item.id, 'name', formatSentenceCase(e.target.value))}
                   placeholder="Nama Barang atau Deskripsi Pekerjaan Selesai"
                   className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium"
                 />
@@ -803,6 +813,13 @@ export const FormBast: React.FC<FormBastProps> = ({
                   type="text"
                   value={item.keterangan}
                   onChange={(e) => handleItemChange(item.id, 'keterangan', e.target.value)}
+                  onBlur={(e) =>
+                    handleItemChange(
+                      item.id,
+                      'keterangan',
+                      formatSentenceCase(e.target.value || 'Sesuai')
+                    )
+                  }
                   placeholder="Keterangan (Sesuai)"
                   className="w-28 sm:w-36 px-2.5 py-2 rounded-lg border border-slate-300 bg-white italic text-center shrink-0"
                 />
