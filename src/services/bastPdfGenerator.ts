@@ -53,9 +53,11 @@ export async function generateBastPDF(
   });
 
   const pageWidth = 210;
+  const pageHeight = 297;
   const marginLeft = 18;
   const marginRight = 18;
   const contentWidth = pageWidth - marginLeft - marginRight; // 174mm
+  const maxContentY = pageHeight - 16; // 281mm
   let currentY = 10;
 
   // 1. KOP SURAT RESMI MTA (Header A4)
@@ -228,20 +230,30 @@ export async function generateBastPDF(
   const colWKeterangan = 34;
   const colWDesc = contentWidth - colWNo - colWKeterangan;
 
-  // Header Table
-  const tableHeaderH = 7;
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.3);
-  doc.rect(marginLeft, currentY, contentWidth, tableHeaderH);
-  doc.line(marginLeft + colWNo, currentY, marginLeft + colWNo, currentY + tableHeaderH);
-  doc.line(marginLeft + colWNo + colWDesc, currentY, marginLeft + colWNo + colWDesc, currentY + tableHeaderH);
+  const drawBastTableHeader = (y: number): number => {
+    const tableHeaderH = 7;
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.rect(marginLeft, y, contentWidth, tableHeaderH);
+    doc.line(marginLeft + colWNo, y, marginLeft + colWNo, y + tableHeaderH);
+    doc.line(marginLeft + colWNo + colWDesc, y, marginLeft + colWNo + colWDesc, y + tableHeaderH);
 
-  doc.setFont('times', 'bold');
-  doc.setFontSize(8.5);
-  doc.text('No', marginLeft + colWNo / 2, currentY + 4.8, { align: 'center' });
-  doc.text('Nama Barang / Jasa', marginLeft + colWNo + colWDesc / 2, currentY + 4.8, { align: 'center' });
-  doc.text('Keterangan', marginLeft + colWNo + colWDesc + colWKeterangan / 2, currentY + 4.8, { align: 'center' });
-  currentY += tableHeaderH;
+    doc.setFont('times', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text('No', marginLeft + colWNo / 2, y + 4.8, { align: 'center' });
+    doc.text('Nama Barang / Jasa', marginLeft + colWNo + colWDesc / 2, y + 4.8, { align: 'center' });
+    doc.text('Keterangan', marginLeft + colWNo + colWDesc + colWKeterangan / 2, y + 4.8, { align: 'center' });
+    return y + tableHeaderH;
+  };
+
+  if (currentY + 14 > maxContentY) {
+    doc.addPage();
+    currentY = 14;
+  }
+
+  // Header Table
+  currentY = drawBastTableHeader(currentY);
 
   // Rows Table
   const items = bast.items && bast.items.length > 0 ? bast.items : [{ id: '1', name: '-', keterangan: 'Sesuai' }];
@@ -251,11 +263,21 @@ export async function generateBastPDF(
     const splitName = doc.splitTextToSize(item.name || '-', colWDesc - 6);
     const rowH = Math.max(7, splitName.length * 4.5 + 2.5);
 
+    if (currentY + rowH > maxContentY) {
+      doc.addPage();
+      currentY = 14;
+      currentY = drawBastTableHeader(currentY);
+    }
+
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
     doc.rect(marginLeft, currentY, contentWidth, rowH);
     doc.line(marginLeft + colWNo, currentY, marginLeft + colWNo, currentY + rowH);
     doc.line(marginLeft + colWNo + colWDesc, currentY, marginLeft + colWNo + colWDesc, currentY + rowH);
 
     // No
+    doc.setFont('times', 'normal');
+    doc.setFontSize(8.5);
     doc.text(String(idx + 1), marginLeft + colWNo / 2, currentY + 4.8, { align: 'center' });
 
     // Nama Barang / Jasa
@@ -278,13 +300,25 @@ export async function generateBastPDF(
   const tglSelesaiStr = formatBastDate(bast.tanggalSelesai || bast.tanggalBast);
   const executionText = `Telah selesai dikerjakan oleh Pihak Kedua yang dimulai pada tanggal ${tglMulaiStr} dan selesai pada tanggal ${tglSelesaiStr} dan selanjutnya diserahkan kepada Pihak Pertama dalam kondisi baik dan berfungsi.`;
   const splitExec = doc.splitTextToSize(executionText, contentWidth);
+  const execH = splitExec.length * 4.2 + 3;
+  if (currentY + execH > maxContentY) {
+    doc.addPage();
+    currentY = 14;
+  }
   doc.text(splitExec, marginLeft, currentY);
-  currentY += splitExec.length * 4.2 + 3;
+  currentY += execH;
 
-  // 9. PARAGRAF PENUTUP
+  // 9. PARAGRAF PENUTUP & 10. TANDA TANGAN (Jaga agar penutup dan tanda tangan tetap rapi)
   const closingText = 'Demikian Berita Acara Serah Terima ini dibuat untuk dapat digunakan sebagaimana mestinya.';
-  doc.text(closingText, marginLeft, currentY);
-  currentY += 6;
+  const splitClosing = doc.splitTextToSize(closingText, contentWidth);
+  const closingH = splitClosing.length * 4.2 + 2;
+  const sigNeededH = closingH + 36;
+  if (currentY + sigNeededH > maxContentY) {
+    doc.addPage();
+    currentY = 14;
+  }
+  doc.text(splitClosing, marginLeft, currentY);
+  currentY += closingH + 4;
 
   // 10. TANDA TANGAN (KIRI: Pihak Pertama | KANAN: Pihak Kedua - Berjauhan & Rapi)
   const kotaStr = bast.kota || settings.city || 'Bogor';
@@ -401,27 +435,38 @@ export async function downloadRekapBastPDF(
   ];
 
   const totalTableWidth = cols.reduce((sum, c) => sum + c.width, 0); // 180mm
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.3);
-  doc.rect(marginX, startY, totalTableWidth, 7);
 
-  let currentX = marginX;
-  doc.setFont('times', 'bold');
-  doc.setFontSize(8.5);
-  cols.forEach((col) => {
-    doc.text(col.title, currentX + col.width / 2, startY + 4.8, { align: 'center' });
-    doc.line(currentX, startY, currentX, startY + 7);
-    currentX += col.width;
-  });
-  doc.line(currentX, startY, currentX, startY + 7);
+  const drawRekapBastHeader = (y: number): number => {
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.rect(marginX, y, totalTableWidth, 7);
 
-  startY += 7;
+    let currentX = marginX;
+    doc.setFont('times', 'bold');
+    doc.setFontSize(8.5);
+    cols.forEach((col) => {
+      doc.text(col.title, currentX + col.width / 2, y + 4.8, { align: 'center' });
+      doc.line(currentX, y, currentX, y + 7);
+      currentX += col.width;
+    });
+    doc.line(currentX, y, currentX, y + 7);
+    return y + 7;
+  };
+
+  startY = drawRekapBastHeader(startY);
 
   doc.setFont('times', 'normal');
   doc.setFontSize(8);
 
   basts.forEach((b, idx) => {
     const rowH = 7;
+    if (startY + rowH > 280) {
+      doc.addPage();
+      startY = drawRekapBastHeader(14);
+      doc.setFont('times', 'normal');
+      doc.setFontSize(8);
+    }
+
     doc.rect(marginX, startY, totalTableWidth, rowH);
 
     let cx = marginX;
@@ -449,7 +494,8 @@ export async function downloadRekapBastPDF(
 
     // 5. Nama PT
     doc.setFont('times', 'bold');
-    doc.text((b.pihakPertamaPerusahaan || '-').toUpperCase(), cx + 3, startY + 4.8);
+    const ptShort = doc.splitTextToSize((b.pihakPertamaPerusahaan || '-').toUpperCase(), cols[4].width - 6)[0] || '-';
+    doc.text(ptShort, cx + 3, startY + 4.8);
     doc.setFont('times', 'normal');
     doc.line(cx, startY, cx, startY + rowH);
     cx += cols[4].width;
@@ -457,12 +503,6 @@ export async function downloadRekapBastPDF(
     doc.line(cx, startY, cx, startY + rowH);
 
     startY += rowH;
-
-    // Add page if needed
-    if (startY > 275) {
-      doc.addPage();
-      startY = 15;
-    }
   });
 
   doc.save(`REKAP_BAST_MTA_${new Date().toISOString().slice(0, 10)}.pdf`);

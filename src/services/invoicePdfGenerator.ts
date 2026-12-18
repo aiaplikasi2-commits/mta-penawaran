@@ -822,27 +822,38 @@ export async function downloadRekapInvoicePDF(
   ];
 
   const totalTableWidth = 180;
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.3);
-  doc.rect(marginX, startY, totalTableWidth, 7);
 
-  let currentX = marginX;
-  doc.setFont('times', 'bold');
-  doc.setFontSize(8.5);
-  cols.forEach((col) => {
-    doc.text(col.title, currentX + col.width / 2, startY + 4.8, { align: 'center' });
-    doc.line(currentX, startY, currentX, startY + 7);
-    currentX += col.width;
-  });
-  doc.line(currentX, startY, currentX, startY + 7);
+  const drawRekapInvoiceHeader = (y: number): number => {
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.rect(marginX, y, totalTableWidth, 7);
 
-  startY += 7;
+    let currentX = marginX;
+    doc.setFont('times', 'bold');
+    doc.setFontSize(8.5);
+    cols.forEach((col) => {
+      doc.text(col.title, currentX + col.width / 2, y + 4.8, { align: 'center' });
+      doc.line(currentX, y, currentX, y + 7);
+      currentX += col.width;
+    });
+    doc.line(currentX, y, currentX, y + 7);
+    return y + 7;
+  };
+
+  startY = drawRekapInvoiceHeader(startY);
   doc.setFont('times', 'normal');
   doc.setFontSize(8);
 
   invoices.forEach((inv, idx) => {
     const calc = calculateInvoiceTotals(inv);
     const rowH = 7;
+    if (startY + rowH > 280) {
+      doc.addPage();
+      startY = drawRekapInvoiceHeader(14);
+      doc.setFont('times', 'normal');
+      doc.setFontSize(8);
+    }
+
     doc.rect(marginX, startY, totalTableWidth, rowH);
 
     let cx = marginX;
@@ -870,7 +881,8 @@ export async function downloadRekapInvoicePDF(
 
     // 5. Nama PT
     doc.setFont('times', 'bold');
-    doc.text((inv.companyName || '-').toUpperCase(), cx + 2.5, startY + 4.8);
+    const ptShort = doc.splitTextToSize((inv.companyName || '-').toUpperCase(), cols[4].width - 5)[0] || '-';
+    doc.text(ptShort, cx + 2.5, startY + 4.8);
     doc.setFont('times', 'normal');
     doc.line(cx, startY, cx, startY + rowH);
     cx += cols[4].width;
@@ -882,11 +894,6 @@ export async function downloadRekapInvoicePDF(
     doc.line(cx, startY, cx, startY + rowH);
 
     startY += rowH;
-
-    if (startY > 275) {
-      doc.addPage();
-      startY = 15;
-    }
   });
 
   doc.save(`REKAP_INVOICE_MTA_${new Date().toISOString().slice(0, 10)}.pdf`);

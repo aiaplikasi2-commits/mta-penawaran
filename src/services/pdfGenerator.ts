@@ -398,8 +398,11 @@ export async function generateLetterPDF(
   const closingLineH = isUltraCompact ? 3.4 : 4.0;
   const totalClosingH = closingLines.length * closingLineH + (isUltraCompact ? 2 : 4);
 
+  const signImgToUse = settings.signatureImage || settings.stampImage;
+  const estimatedSignH = signImgToUse ? 28 : 25;
+
   // Check overflow for closing + signature together if space permits
-  checkPageOverflow(totalClosingH + (isUltraCompact ? 20 : 30), false);
+  checkPageOverflow(totalClosingH + estimatedSignH, false);
 
   doc.setFont('times', 'normal');
   doc.setFontSize(isUltraCompact ? 8.5 : 9.5);
@@ -408,6 +411,7 @@ export async function generateLetterPDF(
   currentY += totalClosingH;
 
   // 8. TANDA TANGAN (Kanan Bawah)
+  checkPageOverflow(estimatedSignH, false);
   const signBlockWidth = 60;
   const signBlockX = marginLeft + contentWidth - signBlockWidth;
 
@@ -417,7 +421,6 @@ export async function generateLetterPDF(
   currentY += isUltraCompact ? 2.5 : 3.5;
 
   // Stamp and signature image overlay
-  const signImgToUse = settings.signatureImage || settings.stampImage;
   if (signImgToUse) {
     try {
       const signData = await loadImageData(signImgToUse);
